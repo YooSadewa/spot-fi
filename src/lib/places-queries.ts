@@ -41,6 +41,9 @@ export interface SitemapPlaceEntry {
   updated_at: string;
 }
 
+export type SimilarPlaceCandidate =
+  Database["public"]["Functions"]["find_similar_places"]["Returns"][number];
+
 export interface BBox {
   minLng: number;
   minLat: number;
@@ -318,6 +321,37 @@ export async function fetchApprovedPlacesForSitemap(
     .eq("status", "approved")
     .order("updated_at", { ascending: false })
     .limit(5000);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return data ?? [];
+}
+
+/**
+ * Checks for nearby places with similar names (`find_similar_places` RPC) before submitting.
+ */
+export async function findSimilarPlaces(
+  client: SupabaseClient<Database>,
+  params: {
+    name: string;
+    lng: number;
+    lat: number;
+    radiusMeters?: number;
+  },
+): Promise<SimilarPlaceCandidate[]> {
+  const trimmedName = params.name.trim();
+  if (trimmedName.length < 2) {
+    return [];
+  }
+
+  const { data, error } = await client.rpc("find_similar_places", {
+    p_name: trimmedName,
+    p_lng: params.lng,
+    p_lat: params.lat,
+    p_radius_m: params.radiusMeters ?? 150,
+  });
 
   if (error) {
     throw new Error(error.message);

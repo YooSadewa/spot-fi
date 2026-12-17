@@ -71,6 +71,42 @@ export const APP_TEXT = {
   detailOpenGoogleMaps: "Buka di Google Maps",
   detailPendingBanner: "Tempat ini masih menunggu persetujuan admin.",
   detailRejectedBanner: "Tempat ini ditolak oleh admin.",
+
+  // Tambah tempat (Fase 5)
+  newPlaceTitle: "Tambah spot baru",
+  newPlaceSubtitle: "Bagikan info colokan dan wifi biar teman lain terbantu.",
+  newPlaceLocationLabel: "Titik lokasi di peta",
+  newPlaceLocationHint: "Geser pin atau ketuk peta untuk menentukan titik lokasi.",
+  newPlaceNameLabel: "Nama tempat",
+  newPlaceNamePlaceholder: "Contoh: Kopi Ruang Batam Centre",
+  newPlaceCategoryLabel: "Kategori",
+  newPlaceOutletLabel: "Ketersediaan colokan",
+  newPlaceWifiLabel: "Kualitas Wifi",
+  newPlaceWifiSpeedLabel: "Kecepatan Wifi (Mbps, opsional)",
+  newPlaceWifiSpeedPlaceholder: "Contoh: 50",
+  newPlaceAddressLabel: "Alamat (opsional)",
+  newPlaceAddressPlaceholder: "Contoh: Jl. Raja M. Tahir No. 12, Batam Kota",
+  newPlaceHoursLabel: "Jam buka (opsional)",
+  newPlaceHoursPlaceholder: "Contoh: 08:00 - 22:00",
+  newPlaceNotesLabel: "Catatan tambahan (opsional)",
+  newPlaceNotesPlaceholder: "Contoh: Colokan di sepanjang meja dinding, AC dingin.",
+  newPlaceCheckingDuplicate: "Memeriksa tempat serupa...",
+  newPlaceSubmitting: "Mengirim tempat...",
+  newPlaceSubmit: "Kirim tempat",
+  newPlaceDuplicateTitle: "Mirip dengan tempat yang sudah ada",
+  newPlaceDuplicateSubtitle:
+    "Kami menemukan tempat dengan nama mirip di sekitar titik ini. Pastikan bukan duplikat sebelum mengirim.",
+  newPlaceDuplicateConfirm: "Tetap kirim tempat ini",
+  newPlaceDuplicateEdit: "Periksa lagi",
+  newPlaceSuccessTitle: "Terima kasih, tempatmu menunggu persetujuan admin.",
+  newPlaceSuccessSubtitle:
+    "Setelah disetujui admin, tempat ini akan langsung tampil di peta publik.",
+  newPlaceSuccessViewDetail: "Lihat detail tempat",
+  newPlaceSuccessAddAnother: "Tambah tempat lain",
+  newPlaceUnauthenticatedError: "Silakan masuk terlebih dahulu untuk menambahkan tempat.",
+  newPlaceRateLimitError:
+    "Kamu sudah mencapai batas tambah tempat harian (maksimal 5 tempat per hari). Coba lagi besok ya.",
+  newPlaceSubmitError: "Gagal menyimpan tempat. Silakan coba lagi.",
 } as const;
 
 export const CATEGORY_LABELS: Record<Enums<"place_category">, string> = {
