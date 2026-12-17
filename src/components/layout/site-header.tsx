@@ -1,0 +1,37 @@
+import { MapPin, Plus } from "lucide-react";
+import Link from "next/link";
+import { Suspense } from "react";
+import { HeaderAuth, HeaderAuthSkeleton } from "@/components/layout/header-auth";
+import { APP_TEXT } from "@/lib/constants";
+
+export function SiteHeader() {
+  return (
+    <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
+      <Link
+        href="/"
+        className="inline-flex min-h-[48px] items-center gap-2 text-foreground transition-opacity duration-150 hover:opacity-80"
+      >
+        <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-accent-tint text-primary">
+          <MapPin className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+        </span>
+        <span className="text-xl leading-[26px] font-semibold tracking-[-0.2px] text-foreground">
+          {APP_TEXT.brandName}
+        </span>
+      </Link>
+
+      <div className="flex items-center gap-2 sm:gap-3">
+        <Link
+          href="/places/new"
+          className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-all duration-150 hover:opacity-90 active:scale-[0.99]"
+        >
+          <Plus className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+          <span className="whitespace-nowrap">{APP_TEXT.addSpot}</span>
+        </Link>
+
+        <Suspense fallback={<HeaderAuthSkeleton />}>
+          <HeaderAuth />
+        </Suspense>
+      </div>
+    </header>
+  );
+}
