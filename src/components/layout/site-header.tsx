@@ -1,4 +1,5 @@
-import { MapPin, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { HeaderAuth, HeaderAuthSkeleton } from "@/components/layout/header-auth";
@@ -11,9 +12,14 @@ export function SiteHeader() {
         href="/"
         className="inline-flex min-h-[48px] items-center gap-2 text-foreground transition-opacity duration-150 hover:opacity-80"
       >
-        <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-accent-tint text-primary">
-          <MapPin className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-        </span>
+        <Image
+          src="/images/logo-pin.png"
+          alt=""
+          width={36}
+          height={36}
+          className="h-9 w-9 shrink-0 object-contain"
+          priority
+        />
         <span className="text-xl leading-[26px] font-semibold tracking-[-0.2px] text-foreground">
           {APP_TEXT.brandName}
         </span>

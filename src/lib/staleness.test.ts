@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { formatVerificationStatus, isPlaceStale } from "./staleness";
+import {
+  formatVerificationStatus,
+  formatVerifiedDate,
+  getRecentConfirmationCutoff,
+  isPlaceStale,
+} from "./staleness";
 
 describe("staleness", () => {
   const now = new Date("2026-12-17T12:00:00Z");
@@ -33,5 +38,15 @@ describe("staleness", () => {
       label: "Perlu dicek ulang",
       isStale: true,
     });
+  });
+
+  it("computes the 90-day confirmation cutoff accurately", () => {
+    expect(getRecentConfirmationCutoff(now).toISOString()).toBe("2026-09-18T12:00:00.000Z");
+  });
+
+  it("formats verified date in Indonesian or returns null", () => {
+    expect(formatVerifiedDate(null)).toBeNull();
+    expect(formatVerifiedDate("not-a-date")).toBeNull();
+    expect(formatVerifiedDate("2026-12-14T10:00:00Z")).toBe("14 Desember 2026");
   });
 });

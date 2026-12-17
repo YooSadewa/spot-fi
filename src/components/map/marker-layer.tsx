@@ -79,6 +79,7 @@ export function MarkerLayer({
                 MAP_PIN_IDS.none,
               ],
             ],
+            "icon-anchor": "bottom",
             "icon-allow-overlap": true,
             "icon-ignore-placement": true,
           }}

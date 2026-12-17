@@ -38,6 +38,39 @@ export const APP_TEXT = {
   verifiedWeeksAgo: (weeks: number) => `Diverifikasi ${weeks} minggu lalu`,
   needsRecheck: "Perlu dicek ulang",
   neverVerified: "Belum diverifikasi",
+
+  // Pencarian & halaman detail tempat (Fase 4)
+  searchPlaceholder: "Cari kafe atau tempat nugas...",
+  searchAriaLabel: "Cari tempat berdasarkan nama",
+  searchClearLabel: "Hapus pencarian",
+  searchLoading: "Mencari tempat...",
+  searchEmpty: "Tempat tidak ditemukan",
+  searchError: "Gagal mencari tempat. Coba lagi.",
+  backToMap: "Kembali ke peta",
+  detailNotFoundTitle: "Tempat tidak ditemukan",
+  detailNotFoundDescription: "Tempat yang kamu cari mungkin belum tersedia atau sudah tidak aktif.",
+  detailOutletTitle: "Colokan listrik",
+  detailWifiTitle: "Kualitas Wifi",
+  detailWifiSpeed: (mbps: number) => `Kecepatan tercatat: ${mbps} Mbps`,
+  detailAddressLabel: "Alamat",
+  detailAddressEmpty: "Alamat belum dicantumkan",
+  detailHoursLabel: "Jam buka",
+  detailHoursEmpty: "Jam buka belum dicantumkan",
+  detailCoordinatesLabel: "Koordinat",
+  detailNotesLabel: "Catatan kontributor",
+  detailVerificationTitle: "Status verifikasi",
+  detailLastVerifiedLabel: "Terakhir diverifikasi",
+  detailNeverVerifiedDate: "Belum pernah diverifikasi",
+  detailConfirmationsLabel: "Konfirmasi 90 hari terakhir",
+  detailConfirmationsCount: (count: number) =>
+    count > 0
+      ? `${count} konfirmasi "masih benar" (90 hari terakhir)`
+      : "Belum ada konfirmasi dalam 90 hari terakhir",
+  detailStaleNotice:
+    "Informasi tempat ini sudah lebih dari 90 hari tidak diverifikasi ulang. Kondisi colokan atau wifi mungkin sudah berubah.",
+  detailOpenGoogleMaps: "Buka di Google Maps",
+  detailPendingBanner: "Tempat ini masih menunggu persetujuan admin.",
+  detailRejectedBanner: "Tempat ini ditolak oleh admin.",
 } as const;
 
 export const CATEGORY_LABELS: Record<Enums<"place_category">, string> = {

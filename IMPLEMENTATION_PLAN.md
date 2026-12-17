@@ -283,7 +283,7 @@ Ukuran: **S** = setengah hari–1 hari, **M** = 1–3 hari, **L** = 3+ hari (per
 
 ### Fase 4 — Pencarian dan halaman detail (M) — FR-04, 07–10
 
-- [ ] Kotak pencarian dengan RPC `search_places` (debounce), hasil mengarahkan peta ke tempat.
+- [ ] Kotak penx`carian dengan RPC `search_places` (debounce), hasil mengarahkan peta ke tempat.
 - [ ] Halaman `/places/[id]` (SSR): semua info, label kondisi berbahasa Indonesia, `generateMetadata`.
 - [ ] Hitung konfirmasi "masih benar" 90 hari terakhir; tampilkan "terakhir diverifikasi" dan label "perlu dicek ulang" (`staleness.ts`).
 - [ ] `sitemap.ts` untuk tempat `approved`.

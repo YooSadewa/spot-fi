@@ -1,51 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 
-const ZAP_PATH = "M13 2 3 14h9l-1 8 10-12h-9l1-8z";
-const WIFI_PATHS =
-  '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>';
-
-function buildPinSvg({
-  fill,
-  stroke,
-  iconColor,
-  size,
-  kind,
-}: {
-  fill: string;
-  stroke: string;
-  iconColor: string;
-  size: number;
-  kind: "both" | "outlet" | "wifi" | "none";
-}): string {
-  const half = size / 2;
-  const radius = half - 3;
-
-  let innerIcon = "";
-  if (kind === "outlet") {
-    innerIcon = `<g transform="translate(${half - 8}, ${half - 8}) scale(0.67)" fill="none" stroke="${iconColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${ZAP_PATH}"/></g>`;
-  } else if (kind === "wifi") {
-    innerIcon = `<g transform="translate(${half - 8}, ${half - 8}) scale(0.67)" fill="none" stroke="${iconColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${WIFI_PATHS}</g>`;
-  } else if (kind === "both") {
-    innerIcon = `<g transform="translate(${half - 8}, ${half - 8}) scale(0.67)" fill="none" stroke="${iconColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${ZAP_PATH}"/></g><circle cx="${size - 9}" cy="9" r="3.5" fill="#0F766E" stroke="#FFFFFF" stroke-width="1.5"/>`;
-  } else {
-    innerIcon = `<circle cx="${half}" cy="${half}" r="4" fill="${iconColor}"/>`;
-  }
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <circle cx="${half}" cy="${half}" r="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
-    ${innerIcon}
-  </svg>`;
-}
-
-function loadSvgImage(svg: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = (err) => reject(err);
-    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  });
-}
-
 export const MAP_PIN_IDS = {
   both: "spot-pin-both",
   outlet: "spot-pin-outlet",
@@ -54,67 +8,178 @@ export const MAP_PIN_IDS = {
   selected: "spot-pin-selected",
 } as const;
 
+const PIN_OUTLINE_SRC = "/images/pin-outline.png";
+const PIN_SOLID_SRC = "/images/pin-solid.png";
+
+function loadHtmlImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = (err) => reject(err);
+    img.src = src;
+  });
+}
+
+function drawOutletBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number, bgColor: string) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+  ctx.fillStyle = bgColor;
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.stroke();
+
+  // Crisp lightning bolt inside the badge
+  ctx.beginPath();
+  ctx.moveTo(cx + 1, cy - 6);
+  ctx.lineTo(cx - 4.5, cy + 1);
+  ctx.lineTo(cx - 0.5, cy + 1);
+  ctx.lineTo(cx - 1.5, cy + 6);
+  ctx.lineTo(cx + 4.5, cy - 1);
+  ctx.lineTo(cx + 0.5, cy - 1);
+  ctx.closePath();
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fill();
+  ctx.restore();
+}
+
+function desaturateImageData(imageData: ImageData, alphaScale = 1): ImageData {
+  const { data } = imageData;
+  for (let i = 0; i < data.length; i += 4) {
+    const lum = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+    data[i] = lum;
+    data[i + 1] = lum;
+    data[i + 2] = lum;
+    if (alphaScale < 1) {
+      data[i + 3] = Math.round(data[i + 3] * alphaScale);
+    }
+  }
+  return imageData;
+}
+
+function renderPinImageData({
+  baseImg,
+  canvasWidth,
+  canvasHeight,
+  pinHeight,
+  alpha = 1,
+  grayscale = false,
+  badgeColor,
+  dropShadow = false,
+}: {
+  baseImg: HTMLImageElement;
+  canvasWidth: number;
+  canvasHeight: number;
+  pinHeight: number;
+  alpha?: number;
+  grayscale?: boolean;
+  badgeColor?: string;
+  dropShadow?: boolean;
+}): ImageData {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvasWidth;
+  canvas.height = canvasHeight;
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Canvas 2D context is unavailable");
+  }
+
+  const aspect = baseImg.naturalWidth / baseImg.naturalHeight;
+  const drawHeight = pinHeight;
+  const drawWidth = Math.round(drawHeight * aspect);
+  const drawX = Math.round((canvasWidth - drawWidth) / 2);
+  const drawY = canvasHeight - drawHeight - 2;
+
+  ctx.save();
+  if (dropShadow) {
+    ctx.shadowColor = "rgba(17, 17, 17, 0.25)";
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+  }
+  ctx.drawImage(baseImg, drawX, drawY, drawWidth, drawHeight);
+  ctx.restore();
+
+  if (grayscale || alpha < 1) {
+    const baseData = ctx.getImageData(0, 0, canvasWidth, canvasHeight);
+    ctx.putImageData(desaturateImageData(baseData, alpha), 0, 0);
+  }
+
+  if (badgeColor) {
+    drawOutletBadge(ctx, drawX + drawWidth - 6, drawY + 12, badgeColor);
+  }
+
+  return ctx.getImageData(0, 0, canvasWidth, canvasHeight);
+}
+
+/**
+ * Registers custom pin images derived from the brand pin assets on the MapLibre instance.
+ * All pins are rendered at 2x resolution (`pixelRatio: 2`) with bottom-aligned teardrop tips.
+ */
 export async function registerMapPinImages(map: MapLibreMap): Promise<void> {
-  const specs: Array<{ id: string; svg: string }> = [
+  const [outlineImg, solidImg] = await Promise.all([
+    loadHtmlImage(PIN_OUTLINE_SRC),
+    loadHtmlImage(PIN_SOLID_SRC),
+  ]);
+
+  const specs: Array<{ id: string; data: ImageData }> = [
     {
       id: MAP_PIN_IDS.both,
-      svg: buildPinSvg({
-        fill: "#FFFFFF",
-        stroke: "#0F766E",
-        iconColor: "#111111",
-        size: 80,
-        kind: "both",
-      }),
-    },
-    {
-      id: MAP_PIN_IDS.outlet,
-      svg: buildPinSvg({
-        fill: "#FFFFFF",
-        stroke: "#E5E7EB",
-        iconColor: "#374151",
-        size: 80,
-        kind: "outlet",
+      data: renderPinImageData({
+        baseImg: outlineImg,
+        canvasWidth: 88,
+        canvasHeight: 96,
+        pinHeight: 86,
+        badgeColor: "#0F766E",
       }),
     },
     {
       id: MAP_PIN_IDS.wifi,
-      svg: buildPinSvg({
-        fill: "#FFFFFF",
-        stroke: "#E5E7EB",
-        iconColor: "#374151",
-        size: 80,
-        kind: "wifi",
+      data: renderPinImageData({
+        baseImg: outlineImg,
+        canvasWidth: 84,
+        canvasHeight: 92,
+        pinHeight: 84,
+      }),
+    },
+    {
+      id: MAP_PIN_IDS.outlet,
+      data: renderPinImageData({
+        baseImg: outlineImg,
+        canvasWidth: 88,
+        canvasHeight: 96,
+        pinHeight: 84,
+        grayscale: true,
+        badgeColor: "#374151",
       }),
     },
     {
       id: MAP_PIN_IDS.none,
-      svg: buildPinSvg({
-        fill: "#FFFFFF",
-        stroke: "#E5E7EB",
-        iconColor: "#9CA3AF",
-        size: 76,
-        kind: "none",
+      data: renderPinImageData({
+        baseImg: outlineImg,
+        canvasWidth: 76,
+        canvasHeight: 84,
+        pinHeight: 76,
+        alpha: 0.65,
+        grayscale: true,
       }),
     },
     {
       id: MAP_PIN_IDS.selected,
-      svg: buildPinSvg({
-        fill: "#0F766E",
-        stroke: "#FFFFFF",
-        iconColor: "#FFFFFF",
-        size: 96,
-        kind: "outlet",
+      data: renderPinImageData({
+        baseImg: solidImg,
+        canvasWidth: 98,
+        canvasHeight: 116,
+        pinHeight: 108,
+        dropShadow: true,
       }),
     },
   ];
 
-  await Promise.all(
-    specs.map(async ({ id, svg }) => {
-      if (map.hasImage(id)) return;
-      const img = await loadSvgImage(svg);
-      if (!map.hasImage(id)) {
-        map.addImage(id, img, { pixelRatio: 2 });
-      }
-    }),
-  );
+  for (const { id, data } of specs) {
+    if (!map.hasImage(id)) {
+      map.addImage(id, data, { pixelRatio: 2 });
+    }
+  }
 }

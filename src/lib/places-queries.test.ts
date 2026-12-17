@@ -1,7 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/types/database";
-import { fetchPlacesInBbox, placesToGeoJson, type MapPlace } from "./places-queries";
+import {
+  fetchApprovedPlacesForSitemap,
+  fetchPlaceDetail,
+  fetchPlacesInBbox,
+  parsePostgisPoint,
+  placesToGeoJson,
+  searchPlaces,
+  type MapPlace,
+} from "./places-queries";
 
 const SAMPLE_PLACE: MapPlace = {
   id: "00000000-0000-4000-a000-000000000001",
@@ -13,6 +21,17 @@ const SAMPLE_PLACE: MapPlace = {
   wifi_quality: "fast",
   last_verified_at: "2026-12-14T00:00:00Z",
 };
+
+function encodeEwkbPoint(lng: number, lat: number, srid = 4326): string {
+  const buf = new ArrayBuffer(25);
+  const view = new DataView(buf);
+  view.setUint8(0, 1); // little-endian
+  view.setUint32(1, 0x20000001, true); // Point with SRID
+  view.setUint32(5, srid, true);
+  view.setFloat64(9, lng, true);
+  view.setFloat64(17, lat, true);
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 describe("places-queries", () => {
   it("calls places_in_bbox RPC with expected bbox and filter arguments", async () => {
@@ -66,5 +85,141 @@ describe("places-queries", () => {
     expect(geoJson.features[1]?.properties.marker_kind).toBe("wifi");
     expect(geoJson.features[2]?.properties.marker_kind).toBe("outlet");
     expect(geoJson.features[3]?.properties.marker_kind).toBe("none");
+  });
+
+  it("skips search_places RPC for queries shorter than 2 characters", async () => {
+    const rpcMock = vi.fn();
+    const client = { rpc: rpcMock } as unknown as SupabaseClient<Database>;
+
+    const results = await searchPlaces(client, " a ");
+    expect(results).toEqual([]);
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("calls search_places RPC with trimmed query and center coordinates", async () => {
+    const rpcMock = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: SAMPLE_PLACE.id,
+          name: SAMPLE_PLACE.name,
+          category: "cafe",
+          address: "Jl. Raja M. Tahir",
+          city: "Batam",
+          lng: 104.0532,
+          lat: 1.1304,
+          distance_m: 420.5,
+        },
+      ],
+      error: null,
+    });
+    const client = { rpc: rpcMock } as unknown as SupabaseClient<Database>;
+
+    const results = await searchPlaces(client, "  kopi ruang ", { lng: 104.03, lat: 1.13 }, 10);
+
+    expect(rpcMock).toHaveBeenCalledWith("search_places", {
+      p_query: "kopi ruang",
+      p_lng: 104.03,
+      p_lat: 1.13,
+      p_limit: 10,
+    });
+    expect(results[0]?.distance_m).toBe(420.5);
+  });
+
+  it("parses PostGIS EWKB hex, GeoJSON, and WKT points accurately", () => {
+    const ewkbHex = encodeEwkbPoint(104.0532, 1.1304);
+    expect(parsePostgisPoint(ewkbHex)).toEqual({ lng: 104.0532, lat: 1.1304 });
+
+    expect(parsePostgisPoint({ type: "Point", coordinates: [104.01, 1.14] })).toEqual({
+      lng: 104.01,
+      lat: 1.14,
+    });
+
+    expect(parsePostgisPoint("SRID=4326;POINT(104.0532 1.1304)")).toEqual({
+      lng: 104.0532,
+      lat: 1.1304,
+    });
+
+    expect(parsePostgisPoint("invalid")).toBeNull();
+    expect(parsePostgisPoint(null)).toBeNull();
+  });
+
+  it("returns null immediately in fetchPlaceDetail for invalid UUIDs", async () => {
+    const fromMock = vi.fn();
+    const client = { from: fromMock } as unknown as SupabaseClient<Database>;
+
+    const detail = await fetchPlaceDetail(client, "not-a-uuid");
+    expect(detail).toBeNull();
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it("fetches place detail and 90-day still_correct confirmation count", async () => {
+    const ewkb = encodeEwkbPoint(104.0532, 1.1304);
+    const now = new Date("2026-12-17T12:00:00Z");
+
+    const placesBuilder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: {
+          id: SAMPLE_PLACE.id,
+          name: SAMPLE_PLACE.name,
+          category: "cafe",
+          address: "Jl. Raja M. Tahir",
+          city: "Batam",
+          location: ewkb,
+          opening_hours: "08:00 - 23:00",
+          outlet_level: "many",
+          wifi_quality: "fast",
+          wifi_speed_mbps: 75,
+          notes: "Banyak colokan",
+          status: "approved",
+          rejection_reason: null,
+          last_verified_at: "2026-12-14T00:00:00Z",
+          created_at: "2026-11-01T00:00:00Z",
+          updated_at: "2026-12-14T00:00:00Z",
+        },
+        error: null,
+      }),
+    };
+
+    const gteMock = vi.fn().mockResolvedValue({ count: 4, error: null });
+    const confirmationsBuilder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      gte: gteMock,
+    };
+
+    const fromMock = vi.fn((table: string) => {
+      if (table === "places") return placesBuilder;
+      if (table === "place_confirmations") return confirmationsBuilder;
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    const client = { from: fromMock } as unknown as SupabaseClient<Database>;
+    const detail = await fetchPlaceDetail(client, SAMPLE_PLACE.id, now);
+
+    expect(detail).not.toBeNull();
+    expect(detail?.lng).toBe(104.0532);
+    expect(detail?.lat).toBe(1.1304);
+    expect(detail?.recentStillCorrectCount).toBe(4);
+    expect(gteMock).toHaveBeenCalledWith("updated_at", "2026-09-18T12:00:00.000Z");
+  });
+
+  it("fetches approved places for sitemap", async () => {
+    const limitMock = vi.fn().mockResolvedValue({
+      data: [{ id: SAMPLE_PLACE.id, updated_at: "2026-12-14T00:00:00Z" }],
+      error: null,
+    });
+    const builder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: limitMock,
+    };
+    const client = { from: vi.fn(() => builder) } as unknown as SupabaseClient<Database>;
+
+    const entries = await fetchApprovedPlacesForSitemap(client);
+    expect(builder.eq).toHaveBeenCalledWith("status", "approved");
+    expect(entries).toEqual([{ id: SAMPLE_PLACE.id, updated_at: "2026-12-14T00:00:00Z" }]);
   });
 });

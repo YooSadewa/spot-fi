@@ -3,6 +3,10 @@ import { APP_TEXT } from "@/lib/constants";
 export const STALE_AFTER_DAYS = 90;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+export function getRecentConfirmationCutoff(now: Date = new Date()): Date {
+  return new Date(now.getTime() - STALE_AFTER_DAYS * MS_PER_DAY);
+}
+
 export function getDaysSinceVerification(
   lastVerifiedAt: string | null | undefined,
   now: Date = new Date(),
@@ -58,4 +62,22 @@ export function formatVerificationStatus(
 
   const weeks = Math.floor(days / 7);
   return { label: APP_TEXT.verifiedWeeksAgo(weeks), isStale: false };
+}
+
+export function formatVerifiedDate(lastVerifiedAt: string | null | undefined): string | null {
+  if (!lastVerifiedAt) {
+    return null;
+  }
+
+  const verifiedDate = new Date(lastVerifiedAt);
+  if (Number.isNaN(verifiedDate.getTime())) {
+    return null;
+  }
+
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  }).format(verifiedDate);
 }

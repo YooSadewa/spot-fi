@@ -17,6 +17,7 @@ import {
   PLACES_SOURCE_ID,
   UNCLUSTERED_LAYER_ID,
 } from "@/components/map/marker-layer";
+import { PlaceSearchBox } from "@/components/map/place-search-box";
 import {
   EmptyAreaCard,
   PlaceBottomSheet,
@@ -30,6 +31,7 @@ import {
   type BBox,
   type MapPlace,
   type PlacesFilter,
+  type SearchPlaceResult,
 } from "@/lib/places-queries";
 import { createClient } from "@/lib/supabase/client";
 
@@ -165,6 +167,16 @@ export function MapView() {
     [places, selectedPlaceId],
   );
 
+  const mapCenter = useMemo(() => {
+    if (!bbox) {
+      return { lng: defaultView.lng, lat: defaultView.lat };
+    }
+    return {
+      lng: (bbox.minLng + bbox.maxLng) / 2,
+      lat: (bbox.minLat + bbox.maxLat) / 2,
+    };
+  }, [bbox, defaultView.lat, defaultView.lng]);
+
   const handleMapClick = useCallback(async (event: MapLayerMouseEvent) => {
     const feature = event.features?.[0];
     if (!feature) {
@@ -204,6 +216,15 @@ export function MapView() {
     });
   }, []);
 
+  const handleSelectSearchResult = useCallback((place: SearchPlaceResult) => {
+    setSelectedPlaceId(place.id);
+    mapRef.current?.getMap().flyTo({
+      center: [place.lng, place.lat],
+      zoom: Math.max(mapRef.current?.getMap().getZoom() ?? 13, 15),
+      essential: true,
+    });
+  }, []);
+
   const handleLocate = useCallback((coords: { lng: number; lat: number }) => {
     mapRef.current?.getMap().flyTo({
       center: [coords.lng, coords.lat],
@@ -229,6 +250,7 @@ export function MapView() {
         className="hidden w-[380px] shrink-0 flex-col border-r border-border bg-card md:flex lg:w-[400px]"
       >
         <div className="flex flex-col gap-3 border-b border-border p-4">
+          <PlaceSearchBox center={mapCenter} onSelectPlace={handleSelectSearchResult} />
           <FilterBar filter={filter} onChange={setFilter} />
 
           <div className="flex items-center justify-between text-xs font-semibold text-secondary-text">
@@ -307,7 +329,7 @@ export function MapView() {
                 longitude={selectedPlace.lng}
                 latitude={selectedPlace.lat}
                 anchor="bottom"
-                offset={24}
+                offset={56}
                 closeOnClick={false}
                 onClose={() => setSelectedPlaceId(null)}
               >
@@ -317,8 +339,11 @@ export function MapView() {
           ) : null}
         </Map>
 
-        {/* Mobile Floating Filter Chips */}
+        {/* Mobile Floating Search & Filter Chips */}
         <div className="pointer-events-none absolute inset-x-0 top-4 z-10 flex flex-col gap-2 px-4 md:hidden">
+          <div className="pointer-events-auto">
+            <PlaceSearchBox center={mapCenter} onSelectPlace={handleSelectSearchResult} />
+          </div>
           <div className="pointer-events-auto">
             <FilterBar filter={filter} onChange={setFilter} />
           </div>
