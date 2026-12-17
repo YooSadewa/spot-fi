@@ -22,10 +22,11 @@ export function SiteHeader() {
       <div className="flex items-center gap-2 sm:gap-3">
         <Link
           href="/places/new"
-          className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-all duration-150 hover:opacity-90 active:scale-[0.99]"
+          aria-label={APP_TEXT.addSpot}
+          className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground transition-all duration-150 hover:opacity-90 active:scale-[0.99] sm:px-4"
         >
           <Plus className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-          <span className="whitespace-nowrap">{APP_TEXT.addSpot}</span>
+          <span className="hidden whitespace-nowrap sm:inline">{APP_TEXT.addSpot}</span>
         </Link>
 
         <Suspense fallback={<HeaderAuthSkeleton />}>

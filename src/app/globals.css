@@ -179,3 +179,26 @@
     @apply font-sans;
   }
 }
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.maplibregl-popup-content {
+  border-radius: 16px !important;
+  border: 1px solid var(--border);
+  padding: 12px 14px !important;
+  box-shadow: 0 8px 24px rgba(17, 17, 17, 0.12) !important;
+}
+
+.maplibregl-popup-close-button {
+  min-width: 32px;
+  min-height: 32px;
+  font-size: 18px;
+  color: var(--secondary-text);
+}
