@@ -20,17 +20,13 @@ import {
   type CreatePlaceInput,
 } from "@/lib/validation/place";
 
-export function NewPlaceForm({
-  defaultCoords,
-}: {
-  defaultCoords: { lng: number; lat: number };
-}) {
+export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; lat: number } }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
 
-  const [submitPhase, setSubmitPhase] = useState<
-    "idle" | "checking_duplicates" | "submitting"
-  >("idle");
+  const [submitPhase, setSubmitPhase] = useState<"idle" | "checking_duplicates" | "submitting">(
+    "idle",
+  );
   const [duplicateCandidates, setDuplicateCandidates] = useState<SimilarPlaceCandidate[]>([]);
   const [pendingValues, setPendingValues] = useState<CreatePlaceInput | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -196,9 +192,7 @@ export function NewPlaceForm({
     <form onSubmit={onFormSubmit} noValidate className="flex flex-col gap-5">
       {/* Location Picker Card */}
       <section className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5">
-        <h2 className="text-sm font-semibold text-foreground">
-          {APP_TEXT.newPlaceLocationLabel}
-        </h2>
+        <h2 className="text-sm font-semibold text-foreground">{APP_TEXT.newPlaceLocationLabel}</h2>
         <LocationPicker lat={lat} lng={lng} onChange={handleLocationChange} />
         {(errors.lat || errors.lng) && (
           <p role="alert" className="text-xs font-medium text-error">

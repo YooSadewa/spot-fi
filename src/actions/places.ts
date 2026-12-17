@@ -11,14 +11,10 @@ import {
 } from "@/lib/validation/place";
 
 export type ActionErrorCode =
-  | "VALIDATION_ERROR"
-  | "UNAUTHENTICATED"
-  | "RATE_LIMIT"
-  | "INSERT_FAILED";
+  "VALIDATION_ERROR" | "UNAUTHENTICATED" | "RATE_LIMIT" | "INSERT_FAILED";
 
 export type ActionResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: { code: ActionErrorCode; message: string } };
+  { ok: true; data: T } | { ok: false; error: { code: ActionErrorCode; message: string } };
 
 function isRateLimitErrorMessage(message: string): boolean {
   const normalized = message.toLowerCase();

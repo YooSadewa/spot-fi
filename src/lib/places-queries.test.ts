@@ -5,6 +5,7 @@ import {
   fetchApprovedPlacesForSitemap,
   fetchPlaceDetail,
   fetchPlacesInBbox,
+  findSimilarPlaces,
   parsePostgisPoint,
   placesToGeoJson,
   searchPlaces,
@@ -221,5 +222,42 @@ describe("places-queries", () => {
     const entries = await fetchApprovedPlacesForSitemap(client);
     expect(builder.eq).toHaveBeenCalledWith("status", "approved");
     expect(entries).toEqual([{ id: SAMPLE_PLACE.id, updated_at: "2026-12-14T00:00:00Z" }]);
+  });
+
+  it("calls find_similar_places RPC with [lng, lat] and skips short names", async () => {
+    const rpcMock = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: SAMPLE_PLACE.id,
+          name: SAMPLE_PLACE.name,
+          status: "approved",
+          distance_m: 32,
+          name_similarity: 0.72,
+        },
+      ],
+      error: null,
+    });
+    const client = { rpc: rpcMock } as unknown as SupabaseClient<Database>;
+
+    expect(await findSimilarPlaces(client, { name: " a ", lng: 104.0532, lat: 1.1304 })).toEqual(
+      [],
+    );
+    expect(rpcMock).not.toHaveBeenCalled();
+
+    const matches = await findSimilarPlaces(client, {
+      name: "  Kopi Ruang  ",
+      lng: 104.0532,
+      lat: 1.1304,
+      radiusMeters: 150,
+    });
+
+    expect(rpcMock).toHaveBeenCalledWith("find_similar_places", {
+      p_name: "Kopi Ruang",
+      p_lng: 104.0532,
+      p_lat: 1.1304,
+      p_radius_m: 150,
+    });
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.name).toBe(SAMPLE_PLACE.name);
   });
 });
