@@ -2,7 +2,7 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { Minus, Plus, X } from "lucide-react";
+import { MapPin, Minus, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Map, {
   Marker,
@@ -14,19 +14,24 @@ import { LocationButton } from "@/components/map/location-button";
 import { APP_TEXT, getMapStyleUrl } from "@/lib/constants";
 import { MAPLIBRE_WORKER_URL } from "@/lib/map-worker";
 
+export type LocationChangeSource = "auto" | "manual";
+
 export function LocationPicker({
   lat,
   lng,
   onChange,
+  pinNotice,
 }: {
   lat: number;
   lng: number;
-  onChange: (coords: { lng: number; lat: number }) => void;
+  onChange: (coords: { lng: number; lat: number }, source?: LocationChangeSource) => void;
+  pinNotice?: string | null;
 }) {
   const mapStyleUrl = useMemo(() => getMapStyleUrl(), []);
   const mapRef = useRef<MapRef | null>(null);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
   const hasAttemptedAutoLocateRef = useRef(false);
+  const lastInternalCoordsRef = useRef<{ lat: number; lng: number }>({ lat, lng });
 
   // Try centering on user's location once on mount if geolocation is already allowed.
   useEffect(() => {
@@ -43,7 +48,8 @@ export function LocationPicker({
           lng: position.coords.longitude,
           lat: position.coords.latitude,
         };
-        onChange(nextCoords);
+        lastInternalCoordsRef.current = nextCoords;
+        onChange(nextCoords, "auto");
         mapRef.current?.getMap().jumpTo({
           center: [nextCoords.lng, nextCoords.lat],
           zoom: 15,
@@ -56,29 +62,52 @@ export function LocationPicker({
     );
   }, [onChange]);
 
+  // Smoothly fly the map when coordinates change externally (e.g. from place name suggestions).
+  useEffect(() => {
+    const prev = lastInternalCoordsRef.current;
+    if (Math.abs(lat - prev.lat) <= 1e-6 && Math.abs(lng - prev.lng) <= 1e-6) {
+      return;
+    }
+
+    lastInternalCoordsRef.current = { lat, lng };
+    const map = mapRef.current?.getMap();
+    if (!map) return;
+
+    map.flyTo({
+      center: [lng, lat],
+      zoom: Math.max(map.getZoom(), 16),
+      essential: true,
+    });
+  }, [lat, lng]);
+
   const handleMapClick = useCallback(
     (event: MapLayerMouseEvent) => {
-      onChange({
+      const nextCoords = {
         lng: event.lngLat.lng,
         lat: event.lngLat.lat,
-      });
+      };
+      lastInternalCoordsRef.current = nextCoords;
+      onChange(nextCoords, "manual");
     },
     [onChange],
   );
 
   const handleMarkerDragEnd = useCallback(
     (event: MarkerDragEvent) => {
-      onChange({
+      const nextCoords = {
         lng: event.lngLat.lng,
         lat: event.lngLat.lat,
-      });
+      };
+      lastInternalCoordsRef.current = nextCoords;
+      onChange(nextCoords, "manual");
     },
     [onChange],
   );
 
   const handleLocate = useCallback(
     (coords: { lng: number; lat: number }) => {
-      onChange(coords);
+      lastInternalCoordsRef.current = coords;
+      onChange(coords, "manual");
       mapRef.current?.getMap().flyTo({
         center: [coords.lng, coords.lat],
         zoom: 16,
@@ -141,6 +170,14 @@ export function LocationPicker({
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
+          </div>
+        ) : pinNotice ? (
+          <div
+            role="status"
+            className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex items-center gap-2 rounded-xl border border-primary/25 bg-card/95 px-3 py-2 text-xs font-medium text-foreground shadow-sm backdrop-blur-xs"
+          >
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span className="truncate">{pinNotice}</span>
           </div>
         ) : null}
 

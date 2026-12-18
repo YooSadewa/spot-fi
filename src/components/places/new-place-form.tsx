@@ -1,14 +1,23 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, AlertTriangle, CheckCircle2, ExternalLink, Loader2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  MapPin,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { createPlace } from "@/actions/places";
-import { LocationPicker } from "@/components/places/location-picker";
+import { LocationPicker, type LocationChangeSource } from "@/components/places/location-picker";
 import { APP_TEXT, CATEGORY_LABELS, OUTLET_LABELS, WIFI_LABELS } from "@/lib/constants";
+import type { GeocodeSuggestion } from "@/lib/geocode";
 import { findSimilarPlaces, type SimilarPlaceCandidate } from "@/lib/places-queries";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -20,9 +29,37 @@ import {
   type CreatePlaceInput,
 } from "@/lib/validation/place";
 
+const GEOCODE_DEBOUNCE_MS = 500;
+const MIN_GEOCODE_QUERY_LENGTH = 3;
+
+async function fetchGeocodeSuggestions(
+  query: string,
+  anchor: { lat: number; lng: number },
+  signal?: AbortSignal,
+): Promise<GeocodeSuggestion[]> {
+  const params = new URLSearchParams({
+    q: query,
+    lat: String(anchor.lat),
+    lng: String(anchor.lng),
+  });
+
+  const response = await fetch(`/api/geocode/search?${params.toString()}`, {
+    method: "GET",
+    signal,
+  });
+  if (!response.ok) {
+    return [];
+  }
+
+  const payload = (await response.json()) as { results?: GeocodeSuggestion[] };
+  return Array.isArray(payload.results) ? payload.results : [];
+}
+
 export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; lat: number } }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+  const listboxId = useId();
+  const nameFieldRef = useRef<HTMLDivElement | null>(null);
 
   const [submitPhase, setSubmitPhase] = useState<"idle" | "checking_duplicates" | "submitting">(
     "idle",
@@ -32,11 +69,26 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
   const [serverError, setServerError] = useState<string | null>(null);
   const [createdPlaceId, setCreatedPlaceId] = useState<string | null>(null);
 
+  const [debouncedName, setDebouncedName] = useState("");
+  const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
+  const [pinNotice, setPinNotice] = useState<string | null>(null);
+  const [searchAnchor, setSearchAnchor] = useState<{ lat: number; lng: number }>(() => ({
+    lat: Math.round(defaultCoords.lat * 100) / 100,
+    lng: Math.round(defaultCoords.lng * 100) / 100,
+  }));
+
+  const [isPinLocked, setIsPinLocked] = useState(false);
+  const [skippedSearchQuery, setSkippedSearchQuery] = useState<string | null>(null);
+  const lastAutoMovedKeyRef = useRef<string | null>(null);
+  const lastAutoAddressRef = useRef<string | null>(null);
+
   const {
     register,
     handleSubmit,
     control,
     setValue,
+    getValues,
     reset,
     formState: { errors },
   } = useForm<CreatePlaceInput>({
@@ -55,20 +107,122 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
     },
   });
 
+  const watchedName = useWatch({ control, name: "name" }) ?? "";
   const lat = useWatch({ control, name: "lat" });
   const lng = useWatch({ control, name: "lng" });
   const selectedCategory = useWatch({ control, name: "category" });
   const selectedOutlet = useWatch({ control, name: "outlet_level" });
   const selectedWifi = useWatch({ control, name: "wifi_quality" });
 
+  useEffect(() => {
+    const trimmed = watchedName.trim();
+    if (trimmed.length < MIN_GEOCODE_QUERY_LENGTH || skippedSearchQuery === trimmed) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setDebouncedName(trimmed);
+    }, GEOCODE_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [skippedSearchQuery, watchedName]);
+
+  useEffect(() => {
+    function handlePointerDown(event: PointerEvent) {
+      if (nameFieldRef.current && !nameFieldRef.current.contains(event.target as Node)) {
+        setIsSuggestionsOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, []);
+
+  const canGeocode =
+    watchedName.trim().length >= MIN_GEOCODE_QUERY_LENGTH &&
+    debouncedName.length >= MIN_GEOCODE_QUERY_LENGTH;
+
+  const geocodeQuery = useQuery({
+    queryKey: ["geocode-place", debouncedName, searchAnchor.lat, searchAnchor.lng],
+    queryFn: ({ signal }) => fetchGeocodeSuggestions(debouncedName, searchAnchor, signal),
+    enabled: canGeocode,
+    staleTime: 60_000,
+  });
+
+  const suggestions = useMemo(() => geocodeQuery.data ?? [], [geocodeQuery.data]);
+
+  // Automatically fly the pin to the nearest matching place while typing, unless user pinned manually.
+  useEffect(() => {
+    if (isPinLocked || !canGeocode || suggestions.length === 0) {
+      return;
+    }
+
+    const topMatch = suggestions[0];
+    if (!topMatch || !topMatch.isNearby) {
+      return;
+    }
+
+    const moveKey = `${debouncedName}|${topMatch.id}`;
+    if (lastAutoMovedKeyRef.current === moveKey) {
+      return;
+    }
+
+    lastAutoMovedKeyRef.current = moveKey;
+    setValue("lat", topMatch.lat, { shouldValidate: true });
+    setValue("lng", topMatch.lng, { shouldValidate: true });
+    setPinNotice(APP_TEXT.newPlacePinAutoMoved(topMatch.name));
+  }, [canGeocode, debouncedName, isPinLocked, setValue, suggestions]);
+
   const handleLocationChange = useCallback(
-    (coords: { lng: number; lat: number }) => {
+    (coords: { lng: number; lat: number }, source: LocationChangeSource = "manual") => {
       setValue("lat", coords.lat, { shouldValidate: true });
       setValue("lng", coords.lng, { shouldValidate: true });
       setDuplicateCandidates([]);
       setPendingValues(null);
+
+      setSearchAnchor({
+        lat: Math.round(coords.lat * 100) / 100,
+        lng: Math.round(coords.lng * 100) / 100,
+      });
+
+      if (source === "manual") {
+        setIsPinLocked(true);
+        setPinNotice(null);
+      }
     },
     [setValue],
+  );
+
+  const handleSelectSuggestion = useCallback(
+    (suggestion: GeocodeSuggestion) => {
+      setIsPinLocked(true);
+      setSkippedSearchQuery(suggestion.name);
+      setDebouncedName(suggestion.name);
+      setIsSuggestionsOpen(false);
+      setActiveSuggestionIndex(-1);
+
+      setValue("name", suggestion.name, { shouldValidate: true });
+      setValue("lat", suggestion.lat, { shouldValidate: true });
+      setValue("lng", suggestion.lng, { shouldValidate: true });
+
+      const currentAddress = (getValues("address") ?? "").trim();
+      if (
+        suggestion.shortAddress &&
+        (!currentAddress || currentAddress === lastAutoAddressRef.current)
+      ) {
+        setValue("address", suggestion.shortAddress, { shouldValidate: true });
+        lastAutoAddressRef.current = suggestion.shortAddress;
+      }
+
+      setSearchAnchor({
+        lat: Math.round(suggestion.lat * 100) / 100,
+        lng: Math.round(suggestion.lng * 100) / 100,
+      });
+      setPinNotice(APP_TEXT.newPlacePinAutoMoved(suggestion.name));
+      setDuplicateCandidates([]);
+      setPendingValues(null);
+    },
+    [getValues, setValue],
   );
 
   const executeCreatePlace = useCallback(
@@ -128,6 +282,18 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
     setDuplicateCandidates([]);
     setPendingValues(null);
     setServerError(null);
+    setDebouncedName("");
+    setIsSuggestionsOpen(false);
+    setActiveSuggestionIndex(-1);
+    setPinNotice(null);
+    setIsPinLocked(false);
+    setSkippedSearchQuery(null);
+    lastAutoMovedKeyRef.current = null;
+    lastAutoAddressRef.current = null;
+    setSearchAnchor({
+      lat: Math.round(defaultCoords.lat * 100) / 100,
+      lng: Math.round(defaultCoords.lng * 100) / 100,
+    });
     reset({
       name: "",
       category: "cafe",
@@ -140,6 +306,35 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
       wifi_speed_mbps: null,
       notes: "",
     });
+  }
+
+  const showSuggestionsDropdown =
+    isSuggestionsOpen && watchedName.trim().length >= MIN_GEOCODE_QUERY_LENGTH;
+
+  function handleNameKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (!showSuggestionsDropdown || suggestions.length === 0) {
+      if (event.key === "Escape") {
+        setIsSuggestionsOpen(false);
+      }
+      return;
+    }
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveSuggestionIndex((prev) => (prev + 1) % suggestions.length);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveSuggestionIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+    } else if (
+      event.key === "Enter" &&
+      activeSuggestionIndex >= 0 &&
+      suggestions[activeSuggestionIndex]
+    ) {
+      event.preventDefault();
+      handleSelectSuggestion(suggestions[activeSuggestionIndex]);
+    } else if (event.key === "Escape") {
+      setIsSuggestionsOpen(false);
+    }
   }
 
   if (createdPlaceId) {
@@ -188,52 +383,166 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
 
   const isBusy = submitPhase !== "idle";
 
+  function handleNameInputChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const trimmed = event.target.value.trim();
+    setSkippedSearchQuery(null);
+    setActiveSuggestionIndex(-1);
+
+    if (trimmed.length < MIN_GEOCODE_QUERY_LENGTH) {
+      setDebouncedName("");
+      setIsSuggestionsOpen(false);
+      if (!isPinLocked) {
+        setPinNotice(null);
+      }
+    } else {
+      setIsSuggestionsOpen(true);
+    }
+
+    if (duplicateCandidates.length > 0) {
+      setDuplicateCandidates([]);
+      setPendingValues(null);
+    }
+  }
+
   return (
     <form onSubmit={onFormSubmit} noValidate className="flex flex-col gap-5">
-      {/* Location Picker Card */}
-      <section className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5">
-        <h2 className="text-sm font-semibold text-foreground">{APP_TEXT.newPlaceLocationLabel}</h2>
-        <LocationPicker lat={lat} lng={lng} onChange={handleLocationChange} />
-        {(errors.lat || errors.lng) && (
-          <p role="alert" className="text-xs font-medium text-error">
-            {errors.lat?.message ?? errors.lng?.message}
-          </p>
-        )}
-      </section>
-
-      {/* Main Details Card */}
-      <section className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-5">
-        {/* Place Name */}
-        <div className="flex flex-col gap-1.5">
+      {/* Place Name + Integrated Location Picker Card */}
+      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5">
+        <div ref={nameFieldRef} className="relative flex flex-col gap-1.5">
           <label htmlFor="place-name" className="text-sm font-semibold text-foreground">
             {APP_TEXT.newPlaceNameLabel} <span className="text-error">*</span>
           </label>
-          <input
-            id="place-name"
-            type="text"
-            maxLength={120}
-            placeholder={APP_TEXT.newPlaceNamePlaceholder}
-            aria-invalid={Boolean(errors.name)}
-            {...register("name", {
-              onChange: () => {
-                if (duplicateCandidates.length > 0) {
-                  setDuplicateCandidates([]);
-                  setPendingValues(null);
+          <div className="relative flex items-center">
+            <input
+              id="place-name"
+              type="text"
+              maxLength={120}
+              role="combobox"
+              aria-expanded={showSuggestionsDropdown}
+              aria-controls={showSuggestionsDropdown ? listboxId : undefined}
+              aria-activedescendant={
+                showSuggestionsDropdown &&
+                activeSuggestionIndex >= 0 &&
+                suggestions[activeSuggestionIndex]
+                  ? `${listboxId}-option-${suggestions[activeSuggestionIndex].id}`
+                  : undefined
+              }
+              aria-autocomplete="list"
+              placeholder={APP_TEXT.newPlaceNamePlaceholder}
+              aria-invalid={Boolean(errors.name)}
+              {...register("name", {
+                onChange: handleNameInputChange,
+              })}
+              onFocus={() => {
+                if (watchedName.trim().length >= MIN_GEOCODE_QUERY_LENGTH) {
+                  setIsSuggestionsOpen(true);
                 }
-              },
-            })}
-            className={cn(
-              "min-h-[48px] w-full rounded-xl border bg-background px-3.5 text-sm text-foreground placeholder:text-secondary-text focus:border-primary focus:ring-2 focus:ring-ring/20 focus:outline-none",
-              errors.name ? "border-error" : "border-border",
-            )}
-          />
+              }}
+              onKeyDown={handleNameKeyDown}
+              className={cn(
+                "min-h-[48px] w-full rounded-xl border bg-background px-3.5 pr-10 text-sm text-foreground placeholder:text-secondary-text focus:border-primary focus:ring-2 focus:ring-ring/20 focus:outline-none",
+                errors.name ? "border-error" : "border-border",
+              )}
+            />
+
+            {geocodeQuery.isFetching ? (
+              <Loader2
+                className="pointer-events-none absolute right-3.5 h-4 w-4 animate-spin text-primary"
+                aria-label={APP_TEXT.newPlaceGeocodeSearching}
+              />
+            ) : null}
+          </div>
+
+          <p className="text-xs text-secondary-text">{APP_TEXT.newPlaceNameSearchHint}</p>
+
           {errors.name ? (
             <p role="alert" className="text-xs font-medium text-error">
               {errors.name.message}
             </p>
           ) : null}
+
+          {showSuggestionsDropdown ? (
+            <div
+              id={listboxId}
+              role="listbox"
+              aria-label={APP_TEXT.newPlaceSuggestionsAriaLabel}
+              className="absolute inset-x-0 top-[76px] z-30 max-h-64 overflow-y-auto rounded-2xl border border-border bg-card p-1.5 shadow-[0_8px_24px_rgba(17,17,17,0.12)]"
+            >
+              {!canGeocode || (geocodeQuery.isFetching && suggestions.length === 0) ? (
+                <p className="px-3 py-2.5 text-xs text-secondary-text">
+                  {APP_TEXT.newPlaceGeocodeSearching}
+                </p>
+              ) : suggestions.length === 0 ? (
+                <p className="px-3 py-2.5 text-xs text-secondary-text">
+                  {APP_TEXT.newPlaceGeocodeEmpty}
+                </p>
+              ) : (
+                suggestions.map((suggestion, index) => {
+                  const isActive = index === activeSuggestionIndex;
+                  return (
+                    <button
+                      key={suggestion.id}
+                      id={`${listboxId}-option-${suggestion.id}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      onMouseEnter={() => setActiveSuggestionIndex(index)}
+                      onClick={() => handleSelectSuggestion(suggestion)}
+                      className={cn(
+                        "flex min-h-[48px] w-full items-start gap-2.5 rounded-xl px-3 py-2 text-left transition-colors",
+                        isActive ? "bg-accent-tint" : "hover:bg-background",
+                      )}
+                    >
+                      <MapPin
+                        className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-semibold text-foreground">
+                            {suggestion.name}
+                          </span>
+                          {suggestion.isNearby ? (
+                            <span className="shrink-0 rounded-full bg-accent-tint px-2 py-0.5 text-[11px] font-semibold text-primary">
+                              {APP_TEXT.newPlaceNearbyBadge}
+                            </span>
+                          ) : null}
+                        </div>
+                        {suggestion.shortAddress ? (
+                          <span className="truncate text-xs text-secondary-text">
+                            {suggestion.shortAddress}
+                          </span>
+                        ) : null}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          ) : null}
         </div>
 
+        <div className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold text-foreground">
+            {APP_TEXT.newPlaceLocationLabel}
+          </h2>
+          <LocationPicker
+            lat={lat}
+            lng={lng}
+            onChange={handleLocationChange}
+            pinNotice={pinNotice}
+          />
+          {(errors.lat || errors.lng) && (
+            <p role="alert" className="text-xs font-medium text-error">
+              {errors.lat?.message ?? errors.lng?.message}
+            </p>
+          )}
+        </div>
+      </section>
+
+      {/* Main Details Card */}
+      <section className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-5">
         {/* Category */}
         <div className="flex flex-col gap-2">
           <span id="category-label" className="text-sm font-semibold text-foreground">
