@@ -6,6 +6,7 @@ import type { PlaceFeatureCollection } from "@/lib/places-queries";
 
 export const CLUSTER_LAYER_ID = "spot-clusters";
 export const UNCLUSTERED_LAYER_ID = "spot-unclustered-point";
+export const UNCLUSTERED_FALLBACK_LAYER_ID = "spot-unclustered-point-fallback";
 export const PLACES_SOURCE_ID = "spot-places-source";
 
 export function MarkerLayer({
@@ -59,6 +60,7 @@ export function MarkerLayer({
 
       {iconsReady ? (
         <Layer
+          key={UNCLUSTERED_LAYER_ID}
           id={UNCLUSTERED_LAYER_ID}
           type="symbol"
           filter={["!", ["has", "point_count"]]}
@@ -86,7 +88,8 @@ export function MarkerLayer({
         />
       ) : (
         <Layer
-          id={UNCLUSTERED_LAYER_ID}
+          key={UNCLUSTERED_FALLBACK_LAYER_ID}
+          id={UNCLUSTERED_FALLBACK_LAYER_ID}
           type="circle"
           filter={["!", ["has", "point_count"]]}
           paint={{

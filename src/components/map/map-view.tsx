@@ -15,6 +15,7 @@ import {
   CLUSTER_LAYER_ID,
   MarkerLayer,
   PLACES_SOURCE_ID,
+  UNCLUSTERED_FALLBACK_LAYER_ID,
   UNCLUSTERED_LAYER_ID,
 } from "@/components/map/marker-layer";
 import { PlaceSearchBox } from "@/components/map/place-search-box";
@@ -25,6 +26,7 @@ import {
   PlaceSummaryCard,
 } from "@/components/places/place-card";
 import { APP_TEXT, getDefaultMapView, getMapStyleUrl } from "@/lib/constants";
+import { MAPLIBRE_WORKER_URL } from "@/lib/map-worker";
 import {
   fetchPlacesInBbox,
   placesToGeoJson,
@@ -200,7 +202,10 @@ export function MapView() {
       return;
     }
 
-    if (feature.layer.id === UNCLUSTERED_LAYER_ID) {
+    if (
+      feature.layer.id === UNCLUSTERED_LAYER_ID ||
+      feature.layer.id === UNCLUSTERED_FALLBACK_LAYER_ID
+    ) {
       const placeId = feature.properties?.id;
       if (typeof placeId === "string") {
         setSelectedPlaceId(placeId);
@@ -305,10 +310,15 @@ export function MapView() {
             zoom: defaultView.zoom,
           }}
           mapStyle={mapStyleUrl}
+          workerUrl={MAPLIBRE_WORKER_URL}
           style={{ width: "100%", height: "100%" }}
           cursor={cursor}
           attributionControl={{ compact: true }}
-          interactiveLayerIds={[CLUSTER_LAYER_ID, UNCLUSTERED_LAYER_ID]}
+          interactiveLayerIds={[
+            CLUSTER_LAYER_ID,
+            UNCLUSTERED_LAYER_ID,
+            UNCLUSTERED_FALLBACK_LAYER_ID,
+          ]}
           onLoad={handleMapLoad}
           onMoveEnd={handleMoveEnd}
           onClick={handleMapClick}

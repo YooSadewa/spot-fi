@@ -5,6 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useMemo } from "react";
 import Map, { Marker } from "react-map-gl/maplibre";
 import { getMapStyleUrl } from "@/lib/constants";
+import { MAPLIBRE_WORKER_URL } from "@/lib/map-worker";
 
 export function PlaceMiniMap({ lng, lat, name }: { lng: number; lat: number; name: string }) {
   const mapStyleUrl = useMemo(() => getMapStyleUrl(), []);
@@ -18,6 +19,7 @@ export function PlaceMiniMap({ lng, lat, name }: { lng: number; lat: number; nam
           zoom: 15,
         }}
         mapStyle={mapStyleUrl}
+        workerUrl={MAPLIBRE_WORKER_URL}
         style={{ width: "100%", height: "100%" }}
         interactive={false}
         attributionControl={{ compact: true }}

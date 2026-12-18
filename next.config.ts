@@ -10,6 +10,10 @@ const nextConfig: NextConfig = {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
+      "maplibre-gl-worker.mjs": {
+        condition: { query: "?url" },
+        type: "asset",
+      },
     },
   },
 };

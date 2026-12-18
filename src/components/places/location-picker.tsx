@@ -12,6 +12,7 @@ import Map, {
 } from "react-map-gl/maplibre";
 import { LocationButton } from "@/components/map/location-button";
 import { APP_TEXT, getMapStyleUrl } from "@/lib/constants";
+import { MAPLIBRE_WORKER_URL } from "@/lib/map-worker";
 
 export function LocationPicker({
   lat,
@@ -104,6 +105,7 @@ export function LocationPicker({
             zoom: 14,
           }}
           mapStyle={mapStyleUrl}
+          workerUrl={MAPLIBRE_WORKER_URL}
           style={{ width: "100%", height: "100%" }}
           cursor="crosshair"
           attributionControl={{ compact: true }}
