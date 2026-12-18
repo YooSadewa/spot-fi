@@ -185,6 +185,66 @@ export const APP_TEXT = {
     "Kamu sudah mencapai batas laporan harian (maksimal 10 laporan per hari). Coba lagi besok ya.",
   reportUnauthenticatedError: "Silakan masuk terlebih dahulu untuk mengirim laporan.",
   reportSubmitError: "Gagal mengirim laporan. Silakan coba lagi.",
+
+  adminPanelTitle: "Panel Moderasi Admin",
+  adminPanelSubtitle:
+    "Tinjau tempat baru, usulan perubahan kondisi, dan laporan pengguna sebelum tampil di peta publik.",
+  adminNavPlaces: "Antrean Tempat",
+  adminNavConfirmations: "Usulan Perubahan",
+  adminNavReports: "Laporan",
+  adminUnauthenticatedError: "Silakan masuk sebagai admin terlebih dahulu.",
+  adminForbiddenError: "Akses ditolak. Hanya admin yang dapat melakukan tindakan ini.",
+  adminNotFoundError: "Data yang diminta tidak ditemukan.",
+  adminActionFailedError: "Gagal menyimpan perubahan. Silakan coba lagi.",
+
+  adminPlacesEmptyTitle: "Antrean tempat kosong",
+  adminPlacesEmptyDesc: "Semua tempat yang diajukan pengguna sudah selesai ditinjau.",
+  adminPlaceNameLabel: "Nama tempat (bisa dirapikan sebelum disetujui)",
+  adminPlaceCityLabel: "Kota / Wilayah",
+  adminPlaceCityPlaceholder: "Contoh: Batam",
+  adminSubmittedBy: "Diajukan oleh",
+  adminApproveButton: "Setujui & Publikasikan",
+  adminApprovingButton: "Menyetujui...",
+  adminRejectButton: "Tolak",
+  adminRejectReasonLabel: "Alasan penolakan (wajib)",
+  adminRejectReasonPlaceholder: "Contoh: Tempat duplikat / bukan lokasi kerja / data tidak valid.",
+  adminRejectConfirmButton: "Konfirmasi Tolak",
+  adminRejectingButton: "Menolak...",
+  adminApproveSuccess: "Tempat disetujui dan langsung tampil di peta.",
+  adminRejectSuccess: "Tempat ditolak dengan alasan tercatat.",
+
+  adminConfirmationsEmptyTitle: "Belum ada usulan perubahan pending",
+  adminConfirmationsEmptyDesc:
+    "Usulan perubahan fasilitas yang belum mencapai konsensus akan muncul di sini.",
+  adminConfirmCurrentLabel: "Data saat ini",
+  adminConfirmProposedLabel: "Usulan pengguna",
+  adminConfirmApproveButton: "Terapkan Perubahan",
+  adminConfirmRejectButton: "Tolak Usulan",
+  adminConfirmApplySuccess: "Perubahan kondisi tempat berhasil diterapkan.",
+  adminConfirmRejectSuccess: "Usulan perubahan ditolak.",
+
+  adminReportsEmptyTitle: "Belum ada laporan terbuka",
+  adminReportsEmptyDesc: "Semua laporan pengguna sudah ditangani.",
+  adminReportsTabOpen: "Terbuka",
+  adminReportsTabAll: "Semua Riwayat",
+  adminReportViewPlace: "Buka Halaman Tempat",
+  adminReportResolveButton: "Tandai Selesai",
+  adminReportDismissButton: "Abaikan",
+  adminReportResolveSuccess: "Laporan ditandai selesai.",
+  adminReportDismissSuccess: "Laporan diabaikan.",
+
+  adminEditSectionTitle: "Moderasi Admin",
+  adminEditSectionSubtitle:
+    "Perbarui data jika ada kesalahan/vandalisme atau hapus tempat dari database.",
+  adminEditToggleButton: "Edit Data Tempat",
+  adminSaveChangesButton: "Simpan Perubahan",
+  adminSavingChangesButton: "Menyimpan...",
+  adminUpdatePlaceSuccess: "Data tempat berhasil diperbarui.",
+  adminDeleteButton: "Hapus Tempat",
+  adminDeleteConfirmPrompt:
+    "Yakin ingin menghapus tempat ini permanen? Semua konfirmasi dan laporan terkait ikut terhapus.",
+  adminDeleteConfirmButton: "Ya, Hapus Permanen",
+  adminDeletingButton: "Menghapus...",
 } as const;
 
 export const CATEGORY_LABELS: Record<Enums<"place_category">, string> = {
@@ -230,6 +290,18 @@ export const REPORT_REASON_LABELS: Record<Enums<"report_reason">, string> = {
   duplicate: "Duplikat",
   spam: "Spam",
   other: "Lainnya",
+};
+
+export const REPORT_STATUS_LABELS: Record<Enums<"report_status">, string> = {
+  open: "Terbuka",
+  resolved: "Selesai",
+  dismissed: "Diabaikan",
+};
+
+export const PLACE_STATUS_LABELS: Record<Enums<"place_status">, string> = {
+  pending: "Menunggu",
+  approved: "Disetujui",
+  rejected: "Ditolak",
 };
 
 // Free vector positron style fallback when NEXT_PUBLIC_MAP_STYLE_URL is not set

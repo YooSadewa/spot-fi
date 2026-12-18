@@ -12,6 +12,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache, Suspense } from "react";
+import { AdminPlaceTools } from "@/components/admin/admin-place-tools";
 import { PlaceMiniMap } from "@/components/map/place-mini-map";
 import { ConfirmPanel } from "@/components/places/confirm-panel";
 import { OutletLevelIndicator, WifiQualityIndicator } from "@/components/places/level-indicator";
@@ -292,6 +293,8 @@ async function PlaceDetailContent({ params }: { params: Promise<{ id: string }> 
           />
         </>
       ) : null}
+
+      {isAdmin ? <AdminPlaceTools place={place} /> : null}
     </div>
   );
 }
