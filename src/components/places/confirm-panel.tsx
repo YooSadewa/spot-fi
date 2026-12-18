@@ -7,7 +7,7 @@ import { useState } from "react";
 import { submitConfirmation } from "@/actions/confirmations";
 import { APP_TEXT, OUTLET_LABELS, WIFI_LABELS } from "@/lib/constants";
 import type { UserConfirmationRecord } from "@/lib/places-queries";
-import { formatVerifiedDate, getFeedbackCooldownStatus } from "@/lib/staleness";
+import { formatVerifiedDate, getConfirmationCycleStatus } from "@/lib/staleness";
 import { cn } from "@/lib/utils";
 import { OUTLET_LEVELS, WIFI_QUALITIES } from "@/lib/validation/place";
 import type { Enums } from "@/types/database";
@@ -42,17 +42,22 @@ export function ConfirmPanel({
   );
   const [note, setNote] = useState<string>(userConfirmation?.note ?? "");
   const [submittingVote, setSubmittingVote] = useState<Enums<"confirm_vote"> | null>(null);
-  const [justConfirmedAt, setJustConfirmedAt] = useState<string | null>(null);
+  const [justCycleStartedAt, setJustCycleStartedAt] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(
     null,
   );
 
   const loginRedirectHref = `/login?next=${encodeURIComponent(`/places/${placeId}`)}`;
-  const lastConfirmationAt = userConfirmation?.updated_at ?? justConfirmedAt;
-  const cooldown = isAdmin
-    ? { isCoolingDown: false, nextEligibleDateLabel: null }
-    : getFeedbackCooldownStatus(lastConfirmationAt);
-  const isCooldownActive = cooldown.isCoolingDown;
+  const effectiveCycleStartedAt = userConfirmation?.cycle_started_at ?? justCycleStartedAt;
+  const cycleStatus = isAdmin
+    ? {
+        canEdit: true,
+        isInRevisionWindow: false,
+        revisionRemainingMinutes: 0,
+        nextEligibleDateLabel: null,
+      }
+    : getConfirmationCycleStatus(effectiveCycleStartedAt);
+  const isCooldownActive = !cycleStatus.canEdit;
 
   function openChangedForm() {
     if (!isAuthenticated) {
@@ -64,9 +69,22 @@ export function ConfirmPanel({
       return;
     }
 
-    setOutletLevel(currentOutletLevel);
-    setWifiQuality(currentWifiQuality);
-    setWifiSpeedInput(currentWifiSpeedMbps !== null ? String(currentWifiSpeedMbps) : "");
+    if (userConfirmation?.vote === "changed") {
+      setOutletLevel(userConfirmation.observed_outlet_level ?? currentOutletLevel);
+      setWifiQuality(userConfirmation.observed_wifi_quality ?? currentWifiQuality);
+      setWifiSpeedInput(
+        userConfirmation.observed_wifi_speed_mbps !== null
+          ? String(userConfirmation.observed_wifi_speed_mbps)
+          : currentWifiSpeedMbps !== null
+            ? String(currentWifiSpeedMbps)
+            : "",
+      );
+      setNote(userConfirmation.note ?? "");
+    } else {
+      setOutletLevel(currentOutletLevel);
+      setWifiQuality(currentWifiQuality);
+      setWifiSpeedInput(currentWifiSpeedMbps !== null ? String(currentWifiSpeedMbps) : "");
+    }
     setFeedback(null);
     setIsChangedFormOpen((prev) => !prev);
   }
@@ -99,7 +117,7 @@ export function ConfirmPanel({
         return;
       }
 
-      setJustConfirmedAt(new Date().toISOString());
+      setJustCycleStartedAt(result.data.cycleStartedAt);
       setIsChangedFormOpen(false);
       setFeedback({ type: "success", message: APP_TEXT.confirmSuccessStillCorrect });
       await queryClient.invalidateQueries({ queryKey: ["places"] });
@@ -151,7 +169,7 @@ export function ConfirmPanel({
         return;
       }
 
-      setJustConfirmedAt(new Date().toISOString());
+      setJustCycleStartedAt(result.data.cycleStartedAt);
       setIsChangedFormOpen(false);
       setFeedback({
         type: "success",
@@ -207,8 +225,10 @@ export function ConfirmPanel({
           </span>
           <span className="text-secondary-text">
             {isCooldownActive
-              ? APP_TEXT.confirmCooldownStatus(cooldown.nextEligibleDateLabel)
-              : APP_TEXT.confirmUpdateHint}
+              ? APP_TEXT.confirmCooldownStatus(cycleStatus.nextEligibleDateLabel)
+              : cycleStatus.isInRevisionWindow
+                ? APP_TEXT.confirmRevisionWindowHint(cycleStatus.revisionRemainingMinutes)
+                : APP_TEXT.confirmUpdateHint}
           </span>
         </div>
       ) : null}

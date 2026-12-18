@@ -142,12 +142,16 @@ export const APP_TEXT = {
   confirmSuccessChanged: "Terima kasih! Kondisi terbaru tempat ini langsung diperbarui.",
   confirmSuccessPendingReview:
     "Terima kasih! Usulan perubahanmu tercatat dan menunggu konfirmasi pengguna lain atau persetujuan admin.",
+  confirmRevisionWindowHint: (remainingMinutes: number) =>
+    remainingMinutes <= 1
+      ? "Kamu masih bisa merevisi konfirmasi ini kurang dari 1 menit lagi sebelum terkunci selama 30 hari."
+      : `Kamu masih bisa merevisi konfirmasi ini sekitar ${remainingMinutes} menit lagi sebelum terkunci selama 30 hari.`,
   confirmCooldownStatus: (nextDate: string | null) =>
     nextDate
-      ? `Kamu dapat memperbarui konfirmasi tempat ini lagi mulai ${nextDate}.`
+      ? `Masa revisi 15 menit sudah selesai. Kamu dapat memperbarui konfirmasi tempat ini lagi mulai ${nextDate}.`
       : "Konfirmasi untuk tempat ini hanya bisa dikirim 1 kali setiap 30 hari.",
   confirmCooldownError:
-    "Kamu baru saja mengirim konfirmasi untuk tempat ini. Coba lagi setelah jeda 30 hari.",
+    "Masa revisi 15 menit sudah berakhir. Kamu dapat mengirim konfirmasi tempat ini lagi setelah jeda 30 hari.",
   confirmPendingChangesNotice: (count: number) =>
     count === 1
       ? "Ada 1 usulan perubahan kondisi dari pengguna yang menunggu konfirmasi pengguna lain atau peninjauan admin."

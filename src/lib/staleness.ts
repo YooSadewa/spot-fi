@@ -2,7 +2,9 @@ import { APP_TEXT } from "@/lib/constants";
 
 export const STALE_AFTER_DAYS = 90;
 export const FEEDBACK_COOLDOWN_DAYS = 30;
+export const CONFIRMATION_REVISION_WINDOW_MINUTES = 15;
 export const CONFIRMATION_CONSENSUS_THRESHOLD = 3;
+const MS_PER_MINUTE = 60 * 1000;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function getRecentConfirmationCutoff(now: Date = new Date()): Date {
@@ -34,6 +36,71 @@ export function getFeedbackCooldownStatus(
   return {
     isCoolingDown: true,
     nextEligibleDateLabel: formatVerifiedDate(unlockAt.toISOString()),
+  };
+}
+
+export interface ConfirmationCycleStatus {
+  canEdit: boolean;
+  isInRevisionWindow: boolean;
+  revisionRemainingMinutes: number;
+  nextEligibleDateLabel: string | null;
+}
+
+/**
+ * Evaluates a user's confirmation state: editable during the first 15 minutes
+ * of a cycle (to fix typos/misclicks), then locked until 30 days after cycle start.
+ */
+export function getConfirmationCycleStatus(
+  cycleStartedAt: string | null | undefined,
+  now: Date = new Date(),
+): ConfirmationCycleStatus {
+  if (!cycleStartedAt) {
+    return {
+      canEdit: true,
+      isInRevisionWindow: false,
+      revisionRemainingMinutes: 0,
+      nextEligibleDateLabel: null,
+    };
+  }
+
+  const started = new Date(cycleStartedAt);
+  if (Number.isNaN(started.getTime())) {
+    return {
+      canEdit: true,
+      isInRevisionWindow: false,
+      revisionRemainingMinutes: 0,
+      nextEligibleDateLabel: null,
+    };
+  }
+
+  const revisionEndMs = started.getTime() + CONFIRMATION_REVISION_WINDOW_MINUTES * MS_PER_MINUTE;
+  const unlockAtMs = started.getTime() + FEEDBACK_COOLDOWN_DAYS * MS_PER_DAY;
+  const nowMs = now.getTime();
+
+  if (nowMs <= revisionEndMs) {
+    const remainingMs = Math.max(1, revisionEndMs - nowMs);
+    return {
+      canEdit: true,
+      isInRevisionWindow: true,
+      revisionRemainingMinutes: Math.max(1, Math.ceil(remainingMs / MS_PER_MINUTE)),
+      nextEligibleDateLabel: formatVerifiedDate(new Date(unlockAtMs).toISOString()),
+    };
+  }
+
+  if (nowMs < unlockAtMs) {
+    return {
+      canEdit: false,
+      isInRevisionWindow: false,
+      revisionRemainingMinutes: 0,
+      nextEligibleDateLabel: formatVerifiedDate(new Date(unlockAtMs).toISOString()),
+    };
+  }
+
+  return {
+    canEdit: true,
+    isInRevisionWindow: false,
+    revisionRemainingMinutes: 0,
+    nextEligibleDateLabel: null,
   };
 }
 

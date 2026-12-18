@@ -23,13 +23,18 @@ export type ConfirmationActionResult =
       data: {
         vote: Enums<"confirm_vote">;
         reviewStatus: Enums<"confirmation_review_status">;
+        cycleStartedAt: string;
       };
     }
   | { ok: false; error: { code: ConfirmationActionErrorCode; message: string } };
 
 function isCooldownErrorMessage(message: string): boolean {
   const normalized = message.toLowerCase();
-  return normalized.includes("cooldown konfirmasi") || normalized.includes("30 hari");
+  return (
+    normalized.includes("cooldown_active") ||
+    normalized.includes("cooldown konfirmasi") ||
+    normalized.includes("30 hari")
+  );
 }
 
 export async function submitConfirmation(
@@ -96,7 +101,7 @@ export async function submitConfirmation(
       },
       { onConflict: "place_id,user_id" },
     )
-    .select("review_status")
+    .select("review_status, cycle_started_at")
     .single();
 
   if (error || !data) {
@@ -128,6 +133,7 @@ export async function submitConfirmation(
     data: {
       vote,
       reviewStatus: data.review_status,
+      cycleStartedAt: data.cycle_started_at,
     },
   };
 }

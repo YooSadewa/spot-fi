@@ -89,7 +89,7 @@ describe("submitConfirmation Server Action", () => {
       }),
     };
     const singleMock = vi.fn().mockResolvedValue({
-      data: { review_status: "applied" },
+      data: { review_status: "applied", cycle_started_at: "2026-12-18T07:00:00Z" },
       error: null,
     });
     const upsertMock = vi.fn().mockReturnValue({
@@ -109,7 +109,11 @@ describe("submitConfirmation Server Action", () => {
 
     expect(result).toEqual({
       ok: true,
-      data: { vote: "still_correct", reviewStatus: "applied" },
+      data: {
+        vote: "still_correct",
+        reviewStatus: "applied",
+        cycleStartedAt: "2026-12-18T07:00:00Z",
+      },
     });
     expect(upsertMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -134,7 +138,7 @@ describe("submitConfirmation Server Action", () => {
       }),
     };
     const singleMock = vi.fn().mockResolvedValue({
-      data: { review_status: "pending" },
+      data: { review_status: "pending", cycle_started_at: "2026-12-18T07:00:00Z" },
       error: null,
     });
     const upsertMock = vi.fn().mockReturnValue({
@@ -157,7 +161,11 @@ describe("submitConfirmation Server Action", () => {
 
     expect(result).toEqual({
       ok: true,
-      data: { vote: "changed", reviewStatus: "pending" },
+      data: {
+        vote: "changed",
+        reviewStatus: "pending",
+        cycleStartedAt: "2026-12-18T07:00:00Z",
+      },
     });
     expect(upsertMock).toHaveBeenCalledWith(
       expect.objectContaining({

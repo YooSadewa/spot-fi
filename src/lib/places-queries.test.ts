@@ -279,6 +279,7 @@ describe("places-queries", () => {
       observed_wifi_quality: "ok" as const,
       observed_wifi_speed_mbps: 15,
       note: null,
+      cycle_started_at: "2026-12-18T00:00:00Z",
       updated_at: "2026-12-18T00:00:00Z",
     };
     const reportRow = {

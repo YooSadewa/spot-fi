@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatVerificationStatus,
   formatVerifiedDate,
+  getConfirmationCycleStatus,
   getFeedbackCooldownCutoff,
   getFeedbackCooldownStatus,
   getRecentConfirmationCutoff,
@@ -70,6 +71,47 @@ describe("staleness", () => {
     expect(getFeedbackCooldownStatus("2026-12-01T12:00:00Z", now)).toEqual({
       isCoolingDown: true,
       nextEligibleDateLabel: "31 Desember 2026",
+    });
+  });
+
+  it("evaluates the 15-minute revision window and 30-day lock for confirmations", () => {
+    expect(getConfirmationCycleStatus(null, now)).toEqual({
+      canEdit: true,
+      isInRevisionWindow: false,
+      revisionRemainingMinutes: 0,
+      nextEligibleDateLabel: null,
+    });
+
+    // 5 minutes after cycle start: inside 15-minute grace window (10 minutes left)
+    expect(getConfirmationCycleStatus("2026-12-17T11:55:00Z", now)).toEqual({
+      canEdit: true,
+      isInRevisionWindow: true,
+      revisionRemainingMinutes: 10,
+      nextEligibleDateLabel: "16 Januari 2027",
+    });
+
+    // Exactly at 15 minutes: still editable with >= 1 minute remaining display
+    expect(getConfirmationCycleStatus("2026-12-17T11:45:00Z", now)).toEqual({
+      canEdit: true,
+      isInRevisionWindow: true,
+      revisionRemainingMinutes: 1,
+      nextEligibleDateLabel: "16 Januari 2027",
+    });
+
+    // 16 minutes after cycle start: locked until 30 days later
+    expect(getConfirmationCycleStatus("2026-12-17T11:44:00Z", now)).toEqual({
+      canEdit: false,
+      isInRevisionWindow: false,
+      revisionRemainingMinutes: 0,
+      nextEligibleDateLabel: "16 Januari 2027",
+    });
+
+    // Past 30 days: unlocked for a new cycle
+    expect(getConfirmationCycleStatus("2026-11-17T12:00:00Z", now)).toEqual({
+      canEdit: true,
+      isInRevisionWindow: false,
+      revisionRemainingMinutes: 0,
+      nextEligibleDateLabel: null,
     });
   });
 });

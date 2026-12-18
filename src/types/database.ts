@@ -17,6 +17,7 @@ export type Database = {
       place_confirmations: {
         Row: {
           created_at: string
+          cycle_started_at: string
           id: string
           note: string | null
           observed_outlet_level:
@@ -37,6 +38,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          cycle_started_at?: string
           id?: string
           note?: string | null
           observed_outlet_level?:
@@ -56,6 +58,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          cycle_started_at?: string
           id?: string
           note?: string | null
           observed_outlet_level?:

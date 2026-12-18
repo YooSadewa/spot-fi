@@ -48,6 +48,7 @@ export interface UserConfirmationRecord {
   observed_wifi_quality: Enums<"wifi_quality"> | null;
   observed_wifi_speed_mbps: number | null;
   note: string | null;
+  cycle_started_at: string;
   updated_at: string;
 }
 
@@ -404,7 +405,7 @@ export async function fetchUserPlaceFeedback(
     client
       .from("place_confirmations")
       .select(
-        "vote, review_status, observed_outlet_level, observed_wifi_quality, observed_wifi_speed_mbps, note, updated_at",
+        "vote, review_status, observed_outlet_level, observed_wifi_quality, observed_wifi_speed_mbps, note, cycle_started_at, updated_at",
       )
       .eq("place_id", placeId)
       .eq("user_id", userId)
