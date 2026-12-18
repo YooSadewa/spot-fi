@@ -113,17 +113,87 @@ describe("searchGeocodePlaces", () => {
     const [url] = fetchMock.mock.calls[0] as [string];
     expect(url).toContain("bounded=1");
     expect(url).toContain("viewbox=");
-    expect(results).toEqual([
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      id: "101",
+      name: "Grand Batam Mall",
+      displayName: "Grand Batam Mall, Jalan Pembangunan, Lubuk Baja, Batam, Indonesia",
+      shortAddress: "Jalan Pembangunan, Batu Selicin, Batam",
+      lat: 1.1353388,
+      lng: 104.0077975,
+      isNearby: true,
+    });
+    expect(results[0]?.distanceMeters).toBeGreaterThan(2000);
+    expect(results[0]?.distanceMeters).toBeLessThan(3500);
+  });
+
+  it("sorts nearby bounded results by closest distance first", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [
+        {
+          place_id: 1,
+          name: "Starbucks Farther",
+          display_name: "Starbucks Farther, Batam",
+          lat: "1.1541",
+          lon: "103.9975",
+        },
+        {
+          place_id: 2,
+          name: "Starbucks Closest",
+          display_name: "Starbucks Closest, Batam",
+          lat: "1.1305",
+          lon: "104.0310",
+        },
+      ],
+    });
+
+    const results = await searchGeocodePlaces(
+      "Starbucks",
+      { lat: 1.13, lng: 104.03 },
       {
-        id: "101",
-        name: "Grand Batam Mall",
-        displayName: "Grand Batam Mall, Jalan Pembangunan, Lubuk Baja, Batam, Indonesia",
-        shortAddress: "Jalan Pembangunan, Batu Selicin, Batam",
-        lat: 1.1353388,
-        lng: 104.0077975,
-        isNearby: true,
+        baseUrl: "https://nominatim.openstreetmap.org",
+        fetchImpl: fetchMock as unknown as typeof fetch,
       },
-    ]);
+    );
+
+    expect(results.map((r) => r.name)).toEqual(["Starbucks Closest", "Starbucks Farther"]);
+  });
+
+  it("scopes bounded and national fallback searches to countryCode when provided", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => [] })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            place_id: 303,
+            name: "Fore Coffee",
+            display_name: "Fore Coffee, Cipete, Jakarta Selatan, Indonesia",
+            lat: "-6.2773",
+            lon: "106.7980",
+            address: { country_code: "id", city: "Jakarta Selatan" },
+          },
+        ],
+      });
+
+    const results = await searchGeocodePlaces(
+      "fore coffee",
+      { lat: 1.13, lng: 104.03 },
+      {
+        baseUrl: "https://nominatim.openstreetmap.org",
+        countryCode: "id",
+        fetchImpl: fetchMock as unknown as typeof fetch,
+      },
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((fetchMock.mock.calls[0] as [string])[0]).toContain("countrycodes=id");
+    expect((fetchMock.mock.calls[0] as [string])[0]).toContain("bounded=1");
+    expect((fetchMock.mock.calls[1] as [string])[0]).toContain("countrycodes=id");
+    expect((fetchMock.mock.calls[1] as [string])[0]).not.toContain("bounded=1");
+    expect(results[0]?.isNearby).toBe(false);
   });
 
   it("falls back to unbounded search when bounded search returns empty", async () => {

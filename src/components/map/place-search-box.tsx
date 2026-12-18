@@ -6,21 +6,10 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { APP_TEXT, CATEGORY_LABELS } from "@/lib/constants";
 import { searchPlaces, type SearchPlaceResult } from "@/lib/places-queries";
 import { createClient } from "@/lib/supabase/client";
-import { cn } from "@/lib/utils";
+import { cn, formatDistance } from "@/lib/utils";
 
 const SEARCH_DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 2;
-
-function formatDistance(distanceMeters: number | null): string | null {
-  if (distanceMeters === null || !Number.isFinite(distanceMeters)) {
-    return null;
-  }
-  if (distanceMeters < 1000) {
-    return `${Math.round(distanceMeters)} m`;
-  }
-  const km = distanceMeters / 1000;
-  return `${km.toFixed(1).replace(".", ",")} km`;
-}
 
 export function PlaceSearchBox({
   center,

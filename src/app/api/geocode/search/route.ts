@@ -1,6 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { parseVercelIpCountry } from "@/lib/geo-ip";
 import { searchGeocodePlaces } from "@/lib/geocode";
 import { createClient } from "@/lib/supabase/server";
+
+function isWithinIndonesiaBounds(center: { lat: number; lng: number } | null): boolean {
+  if (!center) return false;
+  return center.lat >= -11 && center.lat <= 6 && center.lng >= 95 && center.lng <= 141;
+}
 
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
@@ -31,7 +37,12 @@ export async function GET(request: NextRequest) {
       ? { lat: parsedLat, lng: parsedLng }
       : null;
 
-  const results = await searchGeocodePlaces(query, center, { limit: 5 });
+  // Prefer Vercel edge country header; locally fall back to "id" when centered in Indonesia
+  // so border cities like Batam do not auto-jump across the strait to Singapore.
+  const countryCode =
+    parseVercelIpCountry(request.headers) ?? (isWithinIndonesiaBounds(center) ? "id" : null);
+
+  const results = await searchGeocodePlaces(query, center, { limit: 5, countryCode });
 
   return NextResponse.json(
     { results },

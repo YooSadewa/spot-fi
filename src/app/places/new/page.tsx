@@ -1,11 +1,13 @@
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { NewPlaceForm } from "@/components/places/new-place-form";
 import { getCurrentUserProfile } from "@/lib/auth";
-import { APP_TEXT, getDefaultMapView } from "@/lib/constants";
+import { APP_TEXT } from "@/lib/constants";
+import { resolveServerMapView } from "@/lib/geo-ip";
 
 export const metadata: Metadata = {
   title: `${APP_TEXT.newPlaceTitle} — ${APP_TEXT.brandName}`,
@@ -18,7 +20,7 @@ async function NewPlaceAuthGate() {
     redirect("/login?next=/places/new");
   }
 
-  const defaultView = getDefaultMapView();
+  const defaultView = resolveServerMapView(await headers());
 
   return (
     <NewPlaceForm

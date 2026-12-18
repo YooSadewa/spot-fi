@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ExternalLink,
+  Link2,
   Loader2,
   MapPin,
 } from "lucide-react";
@@ -18,9 +19,10 @@ import { createPlace } from "@/actions/places";
 import { LocationPicker, type LocationChangeSource } from "@/components/places/location-picker";
 import { APP_TEXT, CATEGORY_LABELS, OUTLET_LABELS, WIFI_LABELS } from "@/lib/constants";
 import type { GeocodeSuggestion } from "@/lib/geocode";
+import { parseGoogleMapsInput, type ParsedGoogleMapsLocation } from "@/lib/google-maps-link";
 import { findSimilarPlaces, type SimilarPlaceCandidate } from "@/lib/places-queries";
 import { createClient } from "@/lib/supabase/client";
-import { cn } from "@/lib/utils";
+import { cn, formatDistance } from "@/lib/utils";
 import {
   createPlaceSchema,
   OUTLET_LEVELS,
@@ -78,9 +80,14 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
     lng: Math.round(defaultCoords.lng * 100) / 100,
   }));
 
-  const [isPinLocked, setIsPinLocked] = useState(false);
   const [skippedSearchQuery, setSkippedSearchQuery] = useState<string | null>(null);
-  const lastAutoMovedKeyRef = useRef<string | null>(null);
+  const [googleMapsInput, setGoogleMapsInput] = useState("");
+  const [isResolvingGoogleMaps, setIsResolvingGoogleMaps] = useState(false);
+  const [googleMapsError, setGoogleMapsError] = useState<string | null>(null);
+  const viewportCenterRef = useRef<{ lat: number; lng: number }>({
+    lat: defaultCoords.lat,
+    lng: defaultCoords.lng,
+  });
   const lastAutoAddressRef = useRef<string | null>(null);
 
   const {
@@ -121,6 +128,11 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
     }
 
     const timer = setTimeout(() => {
+      const anchor = viewportCenterRef.current;
+      setSearchAnchor({
+        lat: Math.round(anchor.lat * 100) / 100,
+        lng: Math.round(anchor.lng * 100) / 100,
+      });
       setDebouncedName(trimmed);
     }, GEOCODE_DEBOUNCE_MS);
 
@@ -151,27 +163,9 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
 
   const suggestions = useMemo(() => geocodeQuery.data ?? [], [geocodeQuery.data]);
 
-  // Automatically fly the pin to the nearest matching place while typing, unless user pinned manually.
-  useEffect(() => {
-    if (isPinLocked || !canGeocode || suggestions.length === 0) {
-      return;
-    }
-
-    const topMatch = suggestions[0];
-    if (!topMatch || !topMatch.isNearby) {
-      return;
-    }
-
-    const moveKey = `${debouncedName}|${topMatch.id}`;
-    if (lastAutoMovedKeyRef.current === moveKey) {
-      return;
-    }
-
-    lastAutoMovedKeyRef.current = moveKey;
-    setValue("lat", topMatch.lat, { shouldValidate: true });
-    setValue("lng", topMatch.lng, { shouldValidate: true });
-    setPinNotice(APP_TEXT.newPlacePinAutoMoved(topMatch.name));
-  }, [canGeocode, debouncedName, isPinLocked, setValue, suggestions]);
+  const handleViewportCenterChange = useCallback((coords: { lng: number; lat: number }) => {
+    viewportCenterRef.current = { lat: coords.lat, lng: coords.lng };
+  }, []);
 
   const handleLocationChange = useCallback(
     (coords: { lng: number; lat: number }, source: LocationChangeSource = "manual") => {
@@ -180,13 +174,13 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
       setDuplicateCandidates([]);
       setPendingValues(null);
 
+      viewportCenterRef.current = { lat: coords.lat, lng: coords.lng };
       setSearchAnchor({
         lat: Math.round(coords.lat * 100) / 100,
         lng: Math.round(coords.lng * 100) / 100,
       });
 
       if (source === "manual") {
-        setIsPinLocked(true);
         setPinNotice(null);
       }
     },
@@ -195,7 +189,6 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
 
   const handleSelectSuggestion = useCallback(
     (suggestion: GeocodeSuggestion) => {
-      setIsPinLocked(true);
       setSkippedSearchQuery(suggestion.name);
       setDebouncedName(suggestion.name);
       setIsSuggestionsOpen(false);
@@ -214,6 +207,7 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
         lastAutoAddressRef.current = suggestion.shortAddress;
       }
 
+      viewportCenterRef.current = { lat: suggestion.lat, lng: suggestion.lng };
       setSearchAnchor({
         lat: Math.round(suggestion.lat * 100) / 100,
         lng: Math.round(suggestion.lng * 100) / 100,
@@ -286,10 +280,11 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
     setIsSuggestionsOpen(false);
     setActiveSuggestionIndex(-1);
     setPinNotice(null);
-    setIsPinLocked(false);
     setSkippedSearchQuery(null);
-    lastAutoMovedKeyRef.current = null;
+    setGoogleMapsInput("");
+    setGoogleMapsError(null);
     lastAutoAddressRef.current = null;
+    viewportCenterRef.current = { lat: defaultCoords.lat, lng: defaultCoords.lng };
     setSearchAnchor({
       lat: Math.round(defaultCoords.lat * 100) / 100,
       lng: Math.round(defaultCoords.lng * 100) / 100,
@@ -336,6 +331,79 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
       setIsSuggestionsOpen(false);
     }
   }
+
+  const applyResolvedGoogleMapsLocation = useCallback(
+    (resolved: ParsedGoogleMapsLocation) => {
+      setIsSuggestionsOpen(false);
+      setGoogleMapsError(null);
+
+      setValue("lat", resolved.lat, { shouldValidate: true });
+      setValue("lng", resolved.lng, { shouldValidate: true });
+
+      const currentName = (getValues("name") ?? "").trim();
+      if (!currentName && resolved.name) {
+        setSkippedSearchQuery(resolved.name);
+        setDebouncedName(resolved.name);
+        setValue("name", resolved.name, { shouldValidate: true });
+      }
+
+      viewportCenterRef.current = { lat: resolved.lat, lng: resolved.lng };
+      setSearchAnchor({
+        lat: Math.round(resolved.lat * 100) / 100,
+        lng: Math.round(resolved.lng * 100) / 100,
+      });
+      setPinNotice(
+        APP_TEXT.newPlacePinAutoMoved(resolved.name ?? APP_TEXT.newPlaceGoogleMapsPinLabel),
+      );
+      setDuplicateCandidates([]);
+      setPendingValues(null);
+    },
+    [getValues, setValue],
+  );
+
+  const handleApplyGoogleMapsLink = useCallback(
+    async (rawOverride?: string) => {
+      const candidate = (rawOverride ?? googleMapsInput).trim();
+      if (!candidate) {
+        setGoogleMapsError(null);
+        return;
+      }
+
+      const direct = parseGoogleMapsInput(candidate);
+      if (direct) {
+        applyResolvedGoogleMapsLocation(direct);
+        return;
+      }
+
+      setIsResolvingGoogleMaps(true);
+      setGoogleMapsError(null);
+
+      try {
+        const response = await fetch("/api/geocode/google-maps-link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ input: candidate }),
+        });
+
+        if (!response.ok) {
+          setGoogleMapsError(APP_TEXT.newPlaceGoogleMapsError);
+          return;
+        }
+
+        const data = (await response.json()) as ParsedGoogleMapsLocation;
+        if (typeof data?.lat === "number" && typeof data?.lng === "number") {
+          applyResolvedGoogleMapsLocation(data);
+        } else {
+          setGoogleMapsError(APP_TEXT.newPlaceGoogleMapsError);
+        }
+      } catch {
+        setGoogleMapsError(APP_TEXT.newPlaceGoogleMapsError);
+      } finally {
+        setIsResolvingGoogleMaps(false);
+      }
+    },
+    [applyResolvedGoogleMapsLocation, googleMapsInput],
+  );
 
   if (createdPlaceId) {
     return (
@@ -391,9 +459,6 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
     if (trimmed.length < MIN_GEOCODE_QUERY_LENGTH) {
       setDebouncedName("");
       setIsSuggestionsOpen(false);
-      if (!isPinLocked) {
-        setPinNotice(null);
-      }
     } else {
       setIsSuggestionsOpen(true);
     }
@@ -479,6 +544,7 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
               ) : (
                 suggestions.map((suggestion, index) => {
                   const isActive = index === activeSuggestionIndex;
+                  const distanceLabel = formatDistance(suggestion.distanceMeters);
                   return (
                     <button
                       key={suggestion.id}
@@ -509,10 +575,13 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
                             </span>
                           ) : null}
                         </div>
-                        {suggestion.shortAddress ? (
-                          <span className="truncate text-xs text-secondary-text">
-                            {suggestion.shortAddress}
-                          </span>
+                        {suggestion.shortAddress || distanceLabel ? (
+                          <div className="flex items-center justify-between gap-2 text-xs text-secondary-text">
+                            <span className="truncate">{suggestion.shortAddress ?? ""}</span>
+                            {distanceLabel ? (
+                              <span className="shrink-0 font-medium">{distanceLabel}</span>
+                            ) : null}
+                          </div>
                         ) : null}
                       </div>
                     </button>
@@ -520,6 +589,65 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
                 })
               )}
             </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="google-maps-link" className="text-xs font-semibold text-secondary-text">
+            {APP_TEXT.newPlaceGoogleMapsLabel}
+          </label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex flex-1 items-center">
+              <Link2
+                className="pointer-events-none absolute left-3.5 h-4 w-4 text-secondary-text"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <input
+                id="google-maps-link"
+                type="text"
+                value={googleMapsInput}
+                onChange={(event) => {
+                  setGoogleMapsInput(event.target.value);
+                  if (googleMapsError) setGoogleMapsError(null);
+                }}
+                onPaste={(event) => {
+                  const pasted = event.clipboardData.getData("text").trim();
+                  if (pasted) {
+                    void handleApplyGoogleMapsLink(pasted);
+                  }
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void handleApplyGoogleMapsLink();
+                  }
+                }}
+                placeholder={APP_TEXT.newPlaceGoogleMapsPlaceholder}
+                aria-invalid={Boolean(googleMapsError)}
+                className={cn(
+                  "min-h-[44px] w-full rounded-xl border bg-background pr-3.5 pl-10 text-sm text-foreground placeholder:text-secondary-text focus:border-primary focus:ring-2 focus:ring-ring/20 focus:outline-none",
+                  googleMapsError ? "border-error" : "border-border",
+                )}
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={isResolvingGoogleMaps || googleMapsInput.trim().length === 0}
+              onClick={() => void handleApplyGoogleMapsLink()}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isResolvingGoogleMaps ? (
+                <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
+              ) : null}
+              <span>{APP_TEXT.newPlaceGoogleMapsApply}</span>
+            </button>
+          </div>
+          {googleMapsError ? (
+            <p role="alert" className="text-xs font-medium text-error">
+              {googleMapsError}
+            </p>
           ) : null}
         </div>
 
@@ -531,6 +659,7 @@ export function NewPlaceForm({ defaultCoords }: { defaultCoords: { lng: number; 
             lat={lat}
             lng={lng}
             onChange={handleLocationChange}
+            onViewportCenterChange={handleViewportCenterChange}
             pinNotice={pinNotice}
           />
           {(errors.lat || errors.lng) && (

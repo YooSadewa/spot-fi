@@ -55,8 +55,12 @@ function readMapBbox(mapRef: MapRef | null): BBox | null {
   };
 }
 
-export function MapView() {
-  const defaultView = useMemo(() => getDefaultMapView(), []);
+export function MapView({
+  initialView,
+}: {
+  initialView?: { lng: number; lat: number; zoom: number };
+} = {}) {
+  const defaultView = useMemo(() => initialView ?? getDefaultMapView(), [initialView]);
   const mapStyleUrl = useMemo(() => getMapStyleUrl(), []);
   const supabase = useMemo(() => createClient(), []);
 

@@ -20,11 +20,13 @@ export function LocationPicker({
   lat,
   lng,
   onChange,
+  onViewportCenterChange,
   pinNotice,
 }: {
   lat: number;
   lng: number;
   onChange: (coords: { lng: number; lat: number }, source?: LocationChangeSource) => void;
+  onViewportCenterChange?: (coords: { lng: number; lat: number }) => void;
   pinNotice?: string | null;
 }) {
   const mapStyleUrl = useMemo(() => getMapStyleUrl(), []);
@@ -123,6 +125,13 @@ export function LocationPicker({
     map.easeTo({ zoom: map.getZoom() + delta });
   }, []);
 
+  const handleMoveEnd = useCallback(() => {
+    if (!onViewportCenterChange) return;
+    const center = mapRef.current?.getMap().getCenter();
+    if (!center) return;
+    onViewportCenterChange({ lng: center.lng, lat: center.lat });
+  }, [onViewportCenterChange]);
+
   return (
     <div className="flex flex-col gap-2">
       <div className="relative h-64 w-full overflow-hidden rounded-xl border border-border bg-muted sm:h-72">
@@ -139,6 +148,7 @@ export function LocationPicker({
           cursor="crosshair"
           attributionControl={{ compact: true }}
           onClick={handleMapClick}
+          onMoveEnd={handleMoveEnd}
         >
           <Marker
             longitude={lng}

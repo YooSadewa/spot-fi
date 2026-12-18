@@ -2,8 +2,8 @@ const DEFAULT_GEOCODER_TIMEOUT_MS = 3000;
 const MAX_CITY_LENGTH = 100;
 const MAX_SEARCH_QUERY_LENGTH = 120;
 const MIN_SEARCH_QUERY_LENGTH = 3;
-const VIEWBOX_DELTA_DEG = 0.35;
-const NEARBY_RADIUS_METERS = 50_000;
+const VIEWBOX_DELTA_DEG = 0.25;
+const NEARBY_RADIUS_METERS = 25_000;
 
 interface NominatimAddress {
   road?: string;
@@ -18,6 +18,7 @@ interface NominatimAddress {
   county?: string;
   state_district?: string;
   state?: string;
+  country_code?: string;
 }
 
 interface NominatimReverseResponse {
@@ -49,6 +50,7 @@ export interface GeocodeSuggestion {
   shortAddress: string | null;
   lat: number;
   lng: number;
+  distanceMeters: number | null;
   isNearby: boolean;
 }
 
@@ -184,6 +186,7 @@ function parseSearchSuggestions(
   payload: unknown,
   center?: { lat: number; lng: number } | null,
   forcedNearby = false,
+  expectedCountryCode?: string | null,
 ): GeocodeSuggestion[] {
   if (!Array.isArray(payload)) {
     return [];
@@ -191,6 +194,7 @@ function parseSearchSuggestions(
 
   const seen = new Set<string>();
   const results: GeocodeSuggestion[] = [];
+  const normalizedCountry = expectedCountryCode?.trim().toLowerCase() || null;
 
   for (const raw of payload) {
     if (!raw || typeof raw !== "object") continue;
@@ -210,9 +214,16 @@ function parseSearchSuggestions(
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
 
+    const itemCountry =
+      typeof item.address?.country_code === "string"
+        ? item.address.country_code.trim().toLowerCase()
+        : null;
+    const sameCountry = !normalizedCountry || !itemCountry || itemCountry === normalizedCountry;
+
+    const distanceMeters = center ? haversineMeters(center, { lat, lng }) : null;
     const isNearby =
-      forcedNearby ||
-      (center ? haversineMeters(center, { lat, lng }) <= NEARBY_RADIUS_METERS : false);
+      sameCountry &&
+      (forcedNearby || (distanceMeters !== null ? distanceMeters <= NEARBY_RADIUS_METERS : false));
 
     const id =
       item.place_id !== undefined
@@ -226,6 +237,7 @@ function parseSearchSuggestions(
       shortAddress: formatShortAddress(item.address, displayName),
       lat,
       lng,
+      distanceMeters,
       isNearby,
     });
   }
@@ -265,7 +277,7 @@ export async function reverseGeocodeCity(
 export async function searchGeocodePlaces(
   query: string,
   center?: { lat: number; lng: number } | null,
-  options?: GeocoderOptions & { limit?: number },
+  options?: GeocoderOptions & { limit?: number; countryCode?: string | null },
 ): Promise<GeocodeSuggestion[]> {
   const trimmed = query.trim().slice(0, MAX_SEARCH_QUERY_LENGTH);
   if (trimmed.length < MIN_SEARCH_QUERY_LENGTH) {
@@ -278,20 +290,26 @@ export async function searchGeocodePlaces(
   }
 
   const limit = Math.min(Math.max(options?.limit ?? 5, 1), 10);
+  const fetchLimit = Math.max(limit, 8);
   const hasCenter =
     Boolean(center) &&
     Number.isFinite(center?.lat) &&
     Number.isFinite(center?.lng) &&
     Math.abs(center!.lat) <= 90 &&
     Math.abs(center!.lng) <= 180;
+  const countryCode = options?.countryCode?.trim().toLowerCase() || null;
 
-  const buildSearchUrl = (bounded: boolean): URL => {
+  const buildSearchUrl = (bounded: boolean, scopedCountryCode: string | null): URL => {
     const endpoint = new URL("/search", baseUrl);
     endpoint.searchParams.set("format", "jsonv2");
     endpoint.searchParams.set("q", trimmed);
-    endpoint.searchParams.set("limit", String(limit));
+    endpoint.searchParams.set("limit", String(bounded ? fetchLimit : limit));
     endpoint.searchParams.set("addressdetails", "1");
     endpoint.searchParams.set("accept-language", "id");
+
+    if (scopedCountryCode) {
+      endpoint.searchParams.set("countrycodes", scopedCountryCode);
+    }
 
     if (hasCenter && center) {
       endpoint.searchParams.set("viewbox", buildViewboxParam(center));
@@ -304,21 +322,44 @@ export async function searchGeocodePlaces(
   };
 
   if (hasCenter && center) {
-    const boundedData = await fetchNominatimJson(buildSearchUrl(true), {
+    const boundedData = await fetchNominatimJson(buildSearchUrl(true, countryCode), {
       userAgent,
       timeoutMs,
       fetchImpl,
     });
-    const boundedResults = parseSearchSuggestions(boundedData, center, true);
+    const boundedResults = parseSearchSuggestions(boundedData, center, true, countryCode);
     if (boundedResults.length > 0) {
+      boundedResults.sort(
+        (a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity),
+      );
       return boundedResults.slice(0, limit);
     }
   }
 
-  const globalData = await fetchNominatimJson(buildSearchUrl(false), {
+  if (countryCode) {
+    const nationalData = await fetchNominatimJson(buildSearchUrl(false, countryCode), {
+      userAgent,
+      timeoutMs,
+      fetchImpl,
+    });
+    const nationalResults = parseSearchSuggestions(
+      nationalData,
+      hasCenter ? center : null,
+      false,
+      countryCode,
+    );
+    if (nationalResults.length > 0) {
+      return nationalResults.slice(0, limit);
+    }
+  }
+
+  const globalData = await fetchNominatimJson(buildSearchUrl(false, null), {
     userAgent,
     timeoutMs,
     fetchImpl,
   });
-  return parseSearchSuggestions(globalData, hasCenter ? center : null, false).slice(0, limit);
+  return parseSearchSuggestions(globalData, hasCenter ? center : null, false, countryCode).slice(
+    0,
+    limit,
+  );
 }
