@@ -1,10 +1,40 @@
 import { APP_TEXT } from "@/lib/constants";
 
 export const STALE_AFTER_DAYS = 90;
+export const FEEDBACK_COOLDOWN_DAYS = 30;
+export const CONFIRMATION_CONSENSUS_THRESHOLD = 3;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function getRecentConfirmationCutoff(now: Date = new Date()): Date {
   return new Date(now.getTime() - STALE_AFTER_DAYS * MS_PER_DAY);
+}
+
+export function getFeedbackCooldownCutoff(now: Date = new Date()): Date {
+  return new Date(now.getTime() - FEEDBACK_COOLDOWN_DAYS * MS_PER_DAY);
+}
+
+export function getFeedbackCooldownStatus(
+  lastActionAt: string | null | undefined,
+  now: Date = new Date(),
+): { isCoolingDown: boolean; nextEligibleDateLabel: string | null } {
+  if (!lastActionAt) {
+    return { isCoolingDown: false, nextEligibleDateLabel: null };
+  }
+
+  const parsed = new Date(lastActionAt);
+  if (Number.isNaN(parsed.getTime())) {
+    return { isCoolingDown: false, nextEligibleDateLabel: null };
+  }
+
+  const unlockAt = new Date(parsed.getTime() + FEEDBACK_COOLDOWN_DAYS * MS_PER_DAY);
+  if (now.getTime() >= unlockAt.getTime()) {
+    return { isCoolingDown: false, nextEligibleDateLabel: null };
+  }
+
+  return {
+    isCoolingDown: true,
+    nextEligibleDateLabel: formatVerifiedDate(unlockAt.toISOString()),
+  };
 }
 
 export function getDaysSinceVerification(

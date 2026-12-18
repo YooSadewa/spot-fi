@@ -119,6 +119,68 @@ export const APP_TEXT = {
   newPlaceRateLimitError:
     "Kamu sudah mencapai batas tambah tempat harian (maksimal 5 tempat per hari). Coba lagi besok ya.",
   newPlaceSubmitError: "Gagal menyimpan tempat. Silakan coba lagi.",
+
+  // Konfirmasi & laporan (Fase 6)
+  confirmSectionTitle: "Apakah informasi ini masih akurat?",
+  confirmSectionSubtitle:
+    "Bantu pengguna lain dengan mengonfirmasi atau memperbarui kondisi colokan dan Wifi terbaru.",
+  confirmStillCorrect: "Masih benar",
+  confirmChanged: "Sudah berubah",
+  confirmSubmitting: "Menyimpan...",
+  confirmUserStillCorrectStatus: "Kamu sudah mengonfirmasi kondisi tempat ini masih benar.",
+  confirmUserChangedStatus: "Kamu sudah memperbarui kondisi tempat ini.",
+  confirmUpdateHint: "Kirim ulang kapan saja jika kondisinya berubah lagi.",
+  confirmChangedFormTitle: "Perbarui kondisi terbaru",
+  confirmOutletFieldLabel: "Colokan saat ini",
+  confirmWifiFieldLabel: "Wifi saat ini",
+  confirmWifiSpeedLabel: "Kecepatan Wifi baru (Mbps, opsional)",
+  confirmNoteLabel: "Catatan singkat (opsional)",
+  confirmNotePlaceholder: "Contoh: Colokan di lantai 2 sekarang banyak yang rusak.",
+  confirmSubmitUpdate: "Simpan perubahan",
+  confirmCancelUpdate: "Batal",
+  confirmSuccessStillCorrect: "Terima kasih! Konfirmasi masih benar tercatat.",
+  confirmSuccessChanged: "Terima kasih! Kondisi terbaru tempat ini langsung diperbarui.",
+  confirmSuccessPendingReview:
+    "Terima kasih! Usulan perubahanmu tercatat dan menunggu konfirmasi pengguna lain atau persetujuan admin.",
+  confirmCooldownStatus: (nextDate: string | null) =>
+    nextDate
+      ? `Kamu dapat memperbarui konfirmasi tempat ini lagi mulai ${nextDate}.`
+      : "Konfirmasi untuk tempat ini hanya bisa dikirim 1 kali setiap 30 hari.",
+  confirmCooldownError:
+    "Kamu baru saja mengirim konfirmasi untuk tempat ini. Coba lagi setelah jeda 30 hari.",
+  confirmPendingChangesNotice: (count: number) =>
+    count === 1
+      ? "Ada 1 usulan perubahan kondisi dari pengguna yang menunggu konfirmasi pengguna lain atau peninjauan admin."
+      : `Ada ${count} usulan perubahan kondisi dari pengguna yang menunggu konfirmasi pengguna lain atau peninjauan admin.`,
+  confirmUserPendingStatus:
+    "Usulan perubahanmu sedang menunggu konfirmasi pengguna lain atau admin.",
+  confirmUnauthenticatedError: "Silakan masuk terlebih dahulu untuk memberi konfirmasi.",
+  confirmUnavailableError: "Konfirmasi hanya tersedia untuk tempat yang sudah disetujui.",
+  confirmSubmitError: "Gagal menyimpan konfirmasi. Silakan coba lagi.",
+
+  reportButtonLabel: "Laporkan tempat ini",
+  reportDialogTitle: "Laporkan tempat",
+  reportDialogSubtitle:
+    "Beri tahu admin jika informasi tempat ini salah, tutup, duplikat, atau spam.",
+  reportReasonLabel: "Alasan laporan",
+  reportDetailLabel: "Detail tambahan (opsional)",
+  reportDetailPlaceholder: "Contoh: Kafe ini sudah tutup permanen sejak bulan lalu.",
+  reportSubmitLabel: "Kirim laporan",
+  reportSubmittingLabel: "Mengirim...",
+  reportCancelLabel: "Batal",
+  reportSuccessMessage: "Laporan terkirim dan masuk ke antrean peninjauan admin.",
+  reportOpenStatusMessage: "Laporanmu untuk tempat ini sedang ditinjau admin.",
+  reportCooldownStatusMessage: (nextDate: string | null) =>
+    nextDate
+      ? `Kamu sudah mengirim laporan untuk tempat ini. Laporan baru bisa dikirim lagi mulai ${nextDate}.`
+      : "Kamu hanya bisa mengirim 1 laporan setiap 30 hari untuk tempat yang sama.",
+  reportCooldownError:
+    "Kamu baru saja melaporkan tempat ini. Laporan berikutnya bisa dikirim setelah jeda 30 hari.",
+  reportDuplicateError: "Kamu sudah memiliki laporan yang sedang ditinjau untuk tempat ini.",
+  reportRateLimitError:
+    "Kamu sudah mencapai batas laporan harian (maksimal 10 laporan per hari). Coba lagi besok ya.",
+  reportUnauthenticatedError: "Silakan masuk terlebih dahulu untuk mengirim laporan.",
+  reportSubmitError: "Gagal mengirim laporan. Silakan coba lagi.",
 } as const;
 
 export const CATEGORY_LABELS: Record<Enums<"place_category">, string> = {

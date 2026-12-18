@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getRecentConfirmationCutoff } from "@/lib/staleness";
+import { getFeedbackCooldownCutoff, getRecentConfirmationCutoff } from "@/lib/staleness";
 import type { Database, Enums } from "@/types/database";
 
 export type MapPlace = Database["public"]["Functions"]["places_in_bbox"]["Returns"][number];
@@ -39,6 +39,36 @@ export interface PlaceDetail {
 export interface SitemapPlaceEntry {
   id: string;
   updated_at: string;
+}
+
+export interface UserConfirmationRecord {
+  vote: Enums<"confirm_vote">;
+  review_status: Enums<"confirmation_review_status">;
+  observed_outlet_level: Enums<"outlet_level"> | null;
+  observed_wifi_quality: Enums<"wifi_quality"> | null;
+  observed_wifi_speed_mbps: number | null;
+  note: string | null;
+  updated_at: string;
+}
+
+export interface UserOpenReportRecord {
+  id: string;
+  reason: Enums<"report_reason">;
+  detail: string | null;
+  created_at: string;
+}
+
+export interface UserLatestReportRecord {
+  id: string;
+  reason: Enums<"report_reason">;
+  status: Enums<"report_status">;
+  created_at: string;
+}
+
+export interface UserPlaceFeedback {
+  confirmation: UserConfirmationRecord | null;
+  openReport: UserOpenReportRecord | null;
+  latestReport: UserLatestReportRecord | null;
 }
 
 export type SimilarPlaceCandidate =
@@ -253,29 +283,19 @@ export async function searchPlaces(
 export async function fetchPlaceDetail(
   client: SupabaseClient<Database>,
   id: string,
-  now: Date = new Date(),
+  now?: Date,
 ): Promise<PlaceDetail | null> {
   if (!isValidUuid(id)) {
     return null;
   }
 
-  const cutoffIso = getRecentConfirmationCutoff(now).toISOString();
-
-  const [placeResult, confirmationsResult] = await Promise.all([
-    client
-      .from("places")
-      .select(
-        "id, name, category, address, city, location, opening_hours, outlet_level, wifi_quality, wifi_speed_mbps, notes, status, rejection_reason, last_verified_at, created_at, updated_at",
-      )
-      .eq("id", id)
-      .maybeSingle(),
-    client
-      .from("place_confirmations")
-      .select("id", { count: "exact", head: true })
-      .eq("place_id", id)
-      .eq("vote", "still_correct")
-      .gte("updated_at", cutoffIso),
-  ]);
+  const placeResult = await client
+    .from("places")
+    .select(
+      "id, name, category, address, city, location, opening_hours, outlet_level, wifi_quality, wifi_speed_mbps, notes, status, rejection_reason, last_verified_at, created_at, updated_at",
+    )
+    .eq("id", id)
+    .maybeSingle();
 
   if (placeResult.error) {
     throw new Error(placeResult.error.message);
@@ -284,6 +304,14 @@ export async function fetchPlaceDetail(
   if (!placeResult.data) {
     return null;
   }
+
+  const cutoffIso = getRecentConfirmationCutoff(now ?? new Date()).toISOString();
+  const confirmationsResult = await client
+    .from("place_confirmations")
+    .select("id", { count: "exact", head: true })
+    .eq("place_id", id)
+    .eq("vote", "still_correct")
+    .gte("updated_at", cutoffIso);
 
   const coords = parsePostgisPoint(placeResult.data.location);
 
@@ -358,4 +386,77 @@ export async function findSimilarPlaces(
   }
 
   return data ?? [];
+}
+
+/**
+ * Fetches the authenticated user's existing confirmation vote, any open report, and their latest report for a place.
+ */
+export async function fetchUserPlaceFeedback(
+  client: SupabaseClient<Database>,
+  placeId: string,
+  userId: string | null,
+): Promise<UserPlaceFeedback> {
+  if (!userId || !isValidUuid(placeId)) {
+    return { confirmation: null, openReport: null, latestReport: null };
+  }
+
+  const [confirmationResult, reportResult, latestReportResult] = await Promise.all([
+    client
+      .from("place_confirmations")
+      .select(
+        "vote, review_status, observed_outlet_level, observed_wifi_quality, observed_wifi_speed_mbps, note, updated_at",
+      )
+      .eq("place_id", placeId)
+      .eq("user_id", userId)
+      .maybeSingle(),
+    client
+      .from("place_reports")
+      .select("id, reason, detail, created_at")
+      .eq("place_id", placeId)
+      .eq("reporter_id", userId)
+      .eq("status", "open")
+      .maybeSingle(),
+    client
+      .from("place_reports")
+      .select("id, reason, status, created_at")
+      .eq("place_id", placeId)
+      .eq("reporter_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  return {
+    confirmation: confirmationResult.error ? null : (confirmationResult.data ?? null),
+    openReport: reportResult.error ? null : (reportResult.data ?? null),
+    latestReport: latestReportResult.error ? null : (latestReportResult.data ?? null),
+  };
+}
+
+/**
+ * Counts active (last 30 days) pending "changed" confirmations awaiting consensus or admin review.
+ */
+export async function fetchPendingChangeCount(
+  client: SupabaseClient<Database>,
+  placeId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  if (!isValidUuid(placeId)) {
+    return 0;
+  }
+
+  const cutoffIso = getFeedbackCooldownCutoff(now).toISOString();
+  const { count, error } = await client
+    .from("place_confirmations")
+    .select("id", { count: "exact", head: true })
+    .eq("place_id", placeId)
+    .eq("vote", "changed")
+    .eq("review_status", "pending")
+    .gte("updated_at", cutoffIso);
+
+  if (error) {
+    return 0;
+  }
+
+  return count ?? 0;
 }

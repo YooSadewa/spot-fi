@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   formatVerificationStatus,
   formatVerifiedDate,
+  getFeedbackCooldownCutoff,
+  getFeedbackCooldownStatus,
   getRecentConfirmationCutoff,
   isPlaceStale,
 } from "./staleness";
@@ -48,5 +50,26 @@ describe("staleness", () => {
     expect(formatVerifiedDate(null)).toBeNull();
     expect(formatVerifiedDate("not-a-date")).toBeNull();
     expect(formatVerifiedDate("2026-12-14T10:00:00Z")).toBe("14 Desember 2026");
+  });
+
+  it("computes the 30-day feedback cooldown cutoff and status", () => {
+    expect(getFeedbackCooldownCutoff(now).toISOString()).toBe("2026-11-17T12:00:00.000Z");
+
+    expect(getFeedbackCooldownStatus(null, now)).toEqual({
+      isCoolingDown: false,
+      nextEligibleDateLabel: null,
+    });
+    expect(getFeedbackCooldownStatus("not-a-date", now)).toEqual({
+      isCoolingDown: false,
+      nextEligibleDateLabel: null,
+    });
+    expect(getFeedbackCooldownStatus("2026-11-17T12:00:00Z", now)).toEqual({
+      isCoolingDown: false,
+      nextEligibleDateLabel: null,
+    });
+    expect(getFeedbackCooldownStatus("2026-12-01T12:00:00Z", now)).toEqual({
+      isCoolingDown: true,
+      nextEligibleDateLabel: "31 Desember 2026",
+    });
   });
 });

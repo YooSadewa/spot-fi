@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/types/database";
 import {
   fetchApprovedPlacesForSitemap,
+  fetchPendingChangeCount,
   fetchPlaceDetail,
   fetchPlacesInBbox,
+  fetchUserPlaceFeedback,
   findSimilarPlaces,
   parsePostgisPoint,
   placesToGeoJson,
@@ -259,5 +261,93 @@ describe("places-queries", () => {
     });
     expect(matches).toHaveLength(1);
     expect(matches[0]?.name).toBe(SAMPLE_PLACE.name);
+  });
+
+  it("fetches user confirmation, open report, and latest report feedback when authenticated", async () => {
+    const emptyClient = { from: vi.fn() } as unknown as SupabaseClient<Database>;
+    expect(await fetchUserPlaceFeedback(emptyClient, SAMPLE_PLACE.id, null)).toEqual({
+      confirmation: null,
+      openReport: null,
+      latestReport: null,
+    });
+    expect(emptyClient.from).not.toHaveBeenCalled();
+
+    const confirmationRow = {
+      vote: "changed" as const,
+      review_status: "pending" as const,
+      observed_outlet_level: "few" as const,
+      observed_wifi_quality: "ok" as const,
+      observed_wifi_speed_mbps: 15,
+      note: null,
+      updated_at: "2026-12-18T00:00:00Z",
+    };
+    const reportRow = {
+      id: "00000000-0000-4000-a000-000000000077",
+      reason: "wrong_info" as const,
+      detail: "Wifi mati",
+      created_at: "2026-12-18T00:00:00Z",
+    };
+    const latestReportRow = {
+      id: "00000000-0000-4000-a000-000000000077",
+      reason: "wrong_info" as const,
+      status: "open" as const,
+      created_at: "2026-12-18T00:00:00Z",
+    };
+
+    const confirmationsBuilder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: confirmationRow, error: null }),
+    };
+    const openReportBuilder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: reportRow, error: null }),
+    };
+    const latestReportBuilder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: latestReportRow, error: null }),
+    };
+
+    let reportCallIndex = 0;
+    const client = {
+      from: vi.fn((table: string) => {
+        if (table === "place_confirmations") return confirmationsBuilder;
+        reportCallIndex += 1;
+        return reportCallIndex === 1 ? openReportBuilder : latestReportBuilder;
+      }),
+    } as unknown as SupabaseClient<Database>;
+
+    const feedback = await fetchUserPlaceFeedback(client, SAMPLE_PLACE.id, "user-1");
+    expect(feedback).toEqual({
+      confirmation: confirmationRow,
+      openReport: reportRow,
+      latestReport: latestReportRow,
+    });
+  });
+
+  it("counts pending change proposals within the 30-day window", async () => {
+    const emptyClient = { from: vi.fn() } as unknown as SupabaseClient<Database>;
+    expect(await fetchPendingChangeCount(emptyClient, "not-a-uuid")).toBe(0);
+    expect(emptyClient.from).not.toHaveBeenCalled();
+
+    const gteMock = vi.fn().mockResolvedValue({ count: 2, error: null });
+    const builder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      gte: gteMock,
+    };
+    const client = {
+      from: vi.fn().mockReturnValue(builder),
+    } as unknown as SupabaseClient<Database>;
+
+    const now = new Date("2026-12-18T12:00:00Z");
+    expect(await fetchPendingChangeCount(client, SAMPLE_PLACE.id, now)).toBe(2);
+    expect(builder.eq).toHaveBeenCalledWith("vote", "changed");
+    expect(builder.eq).toHaveBeenCalledWith("review_status", "pending");
+    expect(gteMock).toHaveBeenCalledWith("updated_at", "2026-11-18T12:00:00.000Z");
   });
 });

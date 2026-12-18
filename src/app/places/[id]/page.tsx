@@ -10,11 +10,19 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { cache, Suspense } from "react";
 import { PlaceMiniMap } from "@/components/map/place-mini-map";
+import { ConfirmPanel } from "@/components/places/confirm-panel";
 import { OutletLevelIndicator, WifiQualityIndicator } from "@/components/places/level-indicator";
+import { ReportDialog } from "@/components/places/report-dialog";
+import { getCurrentUserProfile } from "@/lib/auth";
 import { APP_TEXT, CATEGORY_LABELS, OUTLET_LABELS, WIFI_LABELS } from "@/lib/constants";
-import { fetchPlaceDetail } from "@/lib/places-queries";
+import {
+  fetchPendingChangeCount,
+  fetchPlaceDetail,
+  fetchUserPlaceFeedback,
+} from "@/lib/places-queries";
 import { formatVerificationStatus, formatVerifiedDate } from "@/lib/staleness";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -55,12 +63,23 @@ export async function generateMetadata({ params }: PageProps<"/places/[id]">): P
 }
 
 async function PlaceDetailContent({ params }: { params: Promise<{ id: string }> }) {
+  await connection();
   const { id } = await params;
-  const place = await getPlaceDetail(id);
+  const [{ userId, profile }, place] = await Promise.all([
+    getCurrentUserProfile(),
+    getPlaceDetail(id),
+  ]);
 
   if (!place) {
     notFound();
   }
+
+  const isAdmin = profile?.role === "admin";
+  const supabase = await createClient();
+  const [userFeedback, pendingChangeCount] = await Promise.all([
+    fetchUserPlaceFeedback(supabase, place.id, userId),
+    place.status === "approved" ? fetchPendingChangeCount(supabase, place.id) : Promise.resolve(0),
+  ]);
 
   const verification = formatVerificationStatus(place.last_verified_at);
   const verifiedDateLabel = formatVerifiedDate(place.last_verified_at);
@@ -247,6 +266,31 @@ async function PlaceDetailContent({ params }: { params: Promise<{ id: string }> 
 
           <PlaceMiniMap lng={place.lng} lat={place.lat} name={place.name} />
         </section>
+      ) : null}
+
+      {/* Confirmation & Report Actions (only for approved public spots) */}
+      {place.status === "approved" ? (
+        <>
+          <ConfirmPanel
+            placeId={place.id}
+            currentOutletLevel={place.outlet_level}
+            currentWifiQuality={place.wifi_quality}
+            currentWifiSpeedMbps={place.wifi_speed_mbps}
+            userConfirmation={userFeedback.confirmation}
+            pendingChangeCount={pendingChangeCount}
+            isAdmin={isAdmin}
+            isAuthenticated={Boolean(userId)}
+          />
+
+          <ReportDialog
+            placeId={place.id}
+            placeName={place.name}
+            userOpenReport={userFeedback.openReport}
+            userLatestReport={userFeedback.latestReport}
+            isAdmin={isAdmin}
+            isAuthenticated={Boolean(userId)}
+          />
+        </>
       ) : null}
     </div>
   );

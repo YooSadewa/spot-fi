@@ -27,6 +27,9 @@ export type Database = {
             | null
           observed_wifi_speed_mbps: number | null
           place_id: string
+          review_status: Database["public"]["Enums"]["confirmation_review_status"]
+          reviewed_at: string | null
+          reviewed_by: string | null
           updated_at: string
           user_id: string
           vote: Database["public"]["Enums"]["confirm_vote"]
@@ -44,6 +47,9 @@ export type Database = {
             | null
           observed_wifi_speed_mbps?: number | null
           place_id: string
+          review_status?: Database["public"]["Enums"]["confirmation_review_status"]
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           updated_at?: string
           user_id: string
           vote: Database["public"]["Enums"]["confirm_vote"]
@@ -60,6 +66,9 @@ export type Database = {
             | null
           observed_wifi_speed_mbps?: number | null
           place_id?: string
+          review_status?: Database["public"]["Enums"]["confirmation_review_status"]
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           updated_at?: string
           user_id?: string
           vote?: Database["public"]["Enums"]["confirm_vote"]
@@ -70,6 +79,13 @@ export type Database = {
             columns: ["place_id"]
             isOneToOne: false
             referencedRelation: "places"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "place_confirmations_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
@@ -310,6 +326,7 @@ export type Database = {
     }
     Enums: {
       confirm_vote: "still_correct" | "changed"
+      confirmation_review_status: "pending" | "applied" | "rejected"
       outlet_level: "none" | "few" | "enough" | "many"
       place_category:
         | "cafe"
@@ -451,6 +468,7 @@ export const Constants = {
   public: {
     Enums: {
       confirm_vote: ["still_correct", "changed"],
+      confirmation_review_status: ["pending", "applied", "rejected"],
       outlet_level: ["none", "few", "enough", "many"],
       place_category: [
         "cafe",
